@@ -377,7 +377,7 @@ use {
     solana_runtime_transaction::transaction_meta::TransactionConfiguration,
     solana_sdk_ids::{
         bpf_loader, bpf_loader_deprecated, bpf_loader_upgradeable, config as config_program,
-        native_loader, system_program,
+        loader_v4, native_loader, system_program,
     },
     solana_signature::Signature,
     solana_signer::Signer,
@@ -440,6 +440,15 @@ pub const MAINNET_DEFAULT_SLOT: u64 = {
     }
     max
 };
+
+// The loaders that may own an executable program account, as in Agave's
+// `solana_svm::account_loader::PROGRAM_OWNERS`.
+const PROGRAM_OWNERS: [Address; 4] = [
+    bpf_loader_upgradeable::id(),
+    bpf_loader::id(),
+    bpf_loader_deprecated::id(),
+    loader_v4::id(),
+];
 
 #[derive(Clone)]
 pub struct LiteSVM {
@@ -1413,13 +1422,10 @@ impl LiteSVM {
                     return Ok(program_index as IndexOfAccount);
                 }
 
-                let owner_account = self.accounts.get_account_ref(owner_id).unwrap();
-                if !native_loader::check_id(owner_account.owner()) {
-                    error!("Owner account {owner_id} is not owned by the native loader program.");
-                    return Err(TransactionError::InvalidProgramForExecution);
-                }
-                if !owner_account.executable() {
-                    error!("Owner account {owner_id} is not executable");
+                // Agave checks the owner against the fixed list of loaders and
+                // does not load the loader account itself.
+                if !PROGRAM_OWNERS.iter().any(|loader| loader == owner_id) {
+                    error!("Program account {program_id} is not owned by a loader.");
                     return Err(TransactionError::InvalidProgramForExecution);
                 }
                 Ok(program_index as IndexOfAccount)

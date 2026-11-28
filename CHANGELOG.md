@@ -8,6 +8,7 @@
 - Charge the fee of a transaction that fails while loading its accounts after the fee payer is validated (`InvalidProgramForExecution`, `MaxLoadedAccountsDataSizeExceeded`), record it in the history and advance its durable nonce, as Agave commits it fees-only. It used to be dropped, so it could be sent again and its nonce reused ([#469](https://github.com/LiteSVM/litesvm/pull/469)).
 - Honor the configured transaction history capacity independently of its backing allocation, including after resizing, re-enabling, and snapshot restoration.
 - Keep every transaction history entry when a transaction is re-sent with sigverify disabled. The re-send used to evict the oldest unrelated entry, so a full history shrank below its configured capacity.
+- Check a program's owner against the list of loaders, as Agave does, instead of loading the loader account. A transaction used to panic when the loader account was missing ([#461](https://github.com/LiteSVM/litesvm/issues/461)).
 
 ## [0.18.2] - 2026-11-04
 
