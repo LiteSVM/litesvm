@@ -1591,17 +1591,6 @@ impl LiteSVM {
         if self.sigverify && self.history.check_transaction(sanitized_tx.signature()) {
             return Err(TransactionError::AlreadyProcessed.into());
         }
-        let mut balances = self.transaction_balance_recording.then(|| {
-            let (pre_balances, pre_token_balances) =
-                transaction_balances::collect_balances(sanitized_tx.message(), |key| {
-                    self.accounts.get_account_ref(key)
-                });
-            TransactionBalances {
-                pre_balances,
-                pre_token_balances,
-                ..Default::default()
-            }
-        });
         let ProcessedTransaction {
             result,
             compute_units_consumed,
@@ -1642,12 +1631,38 @@ impl LiteSVM {
             ..
         } = ctx.into();
         let message = sanitized_tx.message();
-        let post_accounts = accounts
+        let post_accounts: Vec<_> = accounts
             .into_iter()
             .enumerate()
             .filter_map(|(idx, pair)| message.is_writable(idx).then_some(pair))
             .collect();
-        let mut exec_result = ExecutionResult {
+        let balances = self.transaction_balance_recording.then(|| {
+            let (pre_balances, pre_token_balances) =
+                transaction_balances::collect_balances(message, |key| {
+                    self.accounts.get_account_ref(key)
+                });
+            let (post_balances, post_token_balances) = if result.is_ok() {
+                self.collect_post_balances(message, &post_accounts)
+            } else {
+                // Failed instruction writes roll back. Only the fee changes balances.
+                let mut post_balances = pre_balances.clone();
+                if let Some(index) = message
+                    .account_keys()
+                    .iter()
+                    .position(|key| Some(*key) == payer_key)
+                {
+                    post_balances[index] -= fee;
+                }
+                (post_balances, pre_token_balances.clone())
+            };
+            TransactionBalances {
+                pre_balances,
+                pre_token_balances,
+                post_balances,
+                post_token_balances,
+            }
+        });
+        let exec_result = ExecutionResult {
             tx_result: result,
             signature: *sanitized_tx.signature(),
             post_accounts,
@@ -1657,22 +1672,8 @@ impl LiteSVM {
             included: true,
             fee,
             loaded_accounts_data_size,
-            fee_charged: true,
-            balances: None,
+            balances,
         };
-        if let Some(balances) = balances.as_mut() {
-            self.record_post_balances(message, &exec_result, balances);
-            if exec_result.tx_result.is_err() {
-                if let Some(index) = message
-                    .account_keys()
-                    .iter()
-                    .position(|key| Some(*key) == payer_key)
-                {
-                    balances.post_balances[index] -= fee;
-                }
-            }
-        }
-        exec_result.balances = balances;
         Ok((exec_result, payer_key))
     }
 
@@ -1694,7 +1695,6 @@ impl LiteSVM {
             fee,
             loaded_accounts_data_size,
             balances,
-            fee_charged,
         } = match self.sanitize_transaction(tx.into(), self.sigverify) {
             Ok(s_tx) => self.execute_sanitized_transaction(&s_tx, log_collector.clone()),
             Err(e) => e.into(),
@@ -1717,7 +1717,7 @@ impl LiteSVM {
             let err = TransactionResult::Err(FailedTransactionMetadata {
                 err: tx_err,
                 meta,
-                fee_charged,
+                fee_charged: included,
             });
             if included && self.history.is_enabled() {
                 self.history.add_new_transaction(signature, err.clone());
@@ -1756,8 +1756,7 @@ impl LiteSVM {
             fee,
             loaded_accounts_data_size,
             balances,
-            fee_charged,
-            ..
+            included,
         } = self
             .sanitize_transaction(tx.into(), self.sigverify)
             .map_err(ExecutionResult::from)
@@ -1781,7 +1780,7 @@ impl LiteSVM {
             Err(FailedTransactionMetadata {
                 err: tx_err,
                 meta,
-                fee_charged,
+                fee_charged: included,
             })
         } else {
             Ok(SimulatedTransactionInfo {

@@ -100,7 +100,6 @@ pub(crate) struct ExecutionResult {
     /// Whether the transaction can be included in a block
     pub(crate) included: bool,
     pub(crate) fee: u64,
-    pub(crate) fee_charged: bool,
     pub(crate) balances: Option<TransactionBalances>,
     pub(crate) loaded_accounts_data_size: u32,
 }
@@ -116,7 +115,6 @@ impl Default for ExecutionResult {
             return_data: Default::default(),
             included: false,
             fee: 0,
-            fee_charged: false,
             balances: None,
             loaded_accounts_data_size: 0,
         }
