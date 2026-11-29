@@ -1,4 +1,7 @@
-use {ansi_term::Colour, std::fmt::Write};
+use {
+    ansi_term::Colour,
+    std::{env, fmt::Write},
+};
 
 const PROGRAM_LOG: &str = "Program log:";
 
@@ -43,7 +46,7 @@ fn colourise(importance: Importance, log: &str) -> String {
     .to_string()
 }
 
-fn format_line(line: &str) -> String {
+fn format_line(line: &str, colour: bool) -> String {
     const PROGRAM: &str = "Program";
     const PROCESS_INSTRUCTION: &str = "process_instruction:";
     const SOLANA_RUNTIME: &str = "solana_runtime:";
@@ -52,20 +55,28 @@ fn format_line(line: &str) -> String {
         .into_iter()
         .find_map(|prefix| Some((prefix, line.strip_prefix(prefix)?.trim_start())))
         .unwrap_or(("", line));
-    let importance = get_importance(program_source, program_log);
     let log = if ["", PROGRAM_LOG].contains(&program_source) {
         program_log.to_string()
     } else {
         format!("{program_source} {program_log}")
     };
-    colourise(importance, &log)
+    if colour {
+        colourise(get_importance(program_source, program_log), &log)
+    } else {
+        log
+    }
 }
 
 pub(crate) fn format_logs(logs: &[String]) -> String {
+    let colour = env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
+    format_logs_with_colour(logs, colour)
+}
+
+fn format_logs_with_colour(logs: &[String], colour: bool) -> String {
     let mut out: String = String::new();
     for line in logs {
         if !line.is_empty() {
-            let formatted = format_line(line);
+            let formatted = format_line(line, colour);
             writeln!(&mut out, "{formatted}").unwrap();
         }
     }
@@ -87,20 +98,34 @@ mod tests {
     #[test]
     fn test_format_line() {
         let line = "Program 11111111111111111111111111111111 failed: Computational budget exceeded";
-        let formatted = format_line(line);
+        let formatted = format_line(line, true);
         assert_eq!(
             formatted,
             "\u{1b}[1;38;5;9mProgram 11111111111111111111111111111111 failed: Computational budget exceeded\u{1b}[0m"
         );
         let line = "Program log: static string";
-        let formatted = format_line(line);
+        let formatted = format_line(line, true);
         assert_eq!(formatted, "\u{1b}[32mstatic string\u{1b}[0m");
+    }
+
+    #[test]
+    fn test_format_logs_without_colour() {
+        let logs = [
+            "Program log: static string",
+            "",
+            "Program example failed: error",
+        ]
+        .map(ToString::to_string);
+        assert_eq!(
+            format_logs_with_colour(&logs, false),
+            "static string\nProgram example failed: error\n"
+        );
     }
 
     #[test]
     fn test_format_logs() {
         let logs = ["Program 1111111QLbz7JHiBTspS962RLKV8GndWFwiEaqKM invoke [1]", "Program log: panicked at clock-example/src/lib.rs:17:5:\nassertion failed: got_clock.unix_timestamp < 100", "Program 1111111QLbz7JHiBTspS962RLKV8GndWFwiEaqKM consumed 1751 of 200000 compute units", "Program 1111111QLbz7JHiBTspS962RLKV8GndWFwiEaqKM failed: SBF program panicked"].map(ToString::to_string);
-        let formatted = format_logs(&logs);
+        let formatted = format_logs_with_colour(&logs, true);
         assert_eq!(
             formatted,
             "\u{1b}[38;5;239mProgram 1111111QLbz7JHiBTspS962RLKV8GndWFwiEaqKM invoke [1]\u{1b}[0m\n\u{1b}[1;38;5;9mpanicked at clock-example/src/lib.rs:17:5:\nassertion failed: got_clock.unix_timestamp < 100\u{1b}[0m\n\u{1b}[38;5;239mProgram 1111111QLbz7JHiBTspS962RLKV8GndWFwiEaqKM consumed 1751 of 200000 compute units\u{1b}[0m\n\u{1b}[1;38;5;9mProgram 1111111QLbz7JHiBTspS962RLKV8GndWFwiEaqKM failed: SBF program panicked\u{1b}[0m\n"
