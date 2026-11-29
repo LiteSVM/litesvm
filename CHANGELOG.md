@@ -5,6 +5,7 @@
 ### Fixed
 
 - Allow LiteSVM and Pinocchio 0.12 to resolve in the same Cargo project by accepting `solana-address` 2.8.x.
+- Charge the fee of a transaction that fails while loading its accounts after the fee payer is validated (`InvalidProgramForExecution`, `MaxLoadedAccountsDataSizeExceeded`), record it in the history and advance its durable nonce, as Agave commits it fees-only. It used to be dropped, so it could be sent again and its nonce reused.
 - Honor the configured transaction history capacity independently of its backing allocation, including after resizing, re-enabling, and snapshot restoration.
 - Keep every transaction history entry when a transaction is re-sent with sigverify disabled. The re-send used to evict the oldest unrelated entry, so a full history shrank below its configured capacity.
 
