@@ -164,7 +164,7 @@ fn test_fee_that_drains_payer_of_failed_transaction_removes_it() {
     let from_keypair = Keypair::new();
     let from = from_keypair.pubkey();
 
-    let mut svm = LiteSVM::new();
+    let mut svm = LiteSVM::new().with_transaction_balance_recording(true);
     // Exactly the fee, so a failed transaction leaves the payer with zero lamports.
     svm.set_account(
         from,
@@ -180,12 +180,19 @@ fn test_fee_that_drains_payer_of_failed_transaction_removes_it() {
         Message::new(&[instruction], Some(&from)),
         svm.latest_blockhash(),
     );
-    let tx_res = svm.send_transaction(tx);
+    let simulated = svm.simulate_transaction(tx.clone()).unwrap_err();
+    assert_eq!(svm.get_balance(&from), Some(5000));
+    let sent = svm.send_transaction(tx).unwrap_err();
 
+    assert_eq!(sent, simulated);
     assert_eq!(
-        tx_res.unwrap_err().err,
+        sent.err,
         TransactionError::InstructionError(0, InstructionError::Custom(1))
     );
+    assert!(sent.fee_charged);
+    let balances = sent.meta.balances.unwrap();
+    assert_eq!(balances.pre_balances[0], 5000);
+    assert_eq!(balances.post_balances[0], 0);
     // A zero-lamport account does not exist, as when a successful transaction drains it.
     assert_eq!(svm.get_balance(&from), None);
     assert!(svm.get_account(&from).is_none());

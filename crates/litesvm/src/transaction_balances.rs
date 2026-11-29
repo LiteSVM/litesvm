@@ -1,8 +1,5 @@
 use {
-    crate::{
-        types::{ExecutionResult, TokenBalance, TransactionBalances},
-        LiteSVM,
-    },
+    crate::{types::TokenBalance, LiteSVM},
     solana_account::{AccountSharedData, ReadableAccount},
     solana_address::Address,
     solana_message::SanitizedMessage,
@@ -60,25 +57,21 @@ fn token_balance<'a>(
 }
 
 impl LiteSVM {
-    pub(crate) fn record_post_balances(
+    pub(crate) fn collect_post_balances(
         &self,
         message: &SanitizedMessage,
-        result: &ExecutionResult,
-        balances: &mut TransactionBalances,
-    ) {
-        // Failed execution writes are rolled back; only the fee debit survives.
-        let post_accounts: crate::HashMap<_, _> = result
-            .post_accounts
+        post_accounts: &[(Address, AccountSharedData)],
+    ) -> (Vec<u64>, Vec<TokenBalance>) {
+        let post_accounts: crate::HashMap<_, _> = post_accounts
             .iter()
-            .filter(|_| result.tx_result.is_ok())
             .map(|(key, account)| (key, account))
             .collect();
-        (balances.post_balances, balances.post_token_balances) = collect_balances(message, |key| {
+        collect_balances(message, |key| {
             // A mint initialized in this transaction must be read from its post-state too.
             post_accounts
                 .get(key)
                 .copied()
                 .or_else(|| self.accounts.get_account_ref(key))
-        });
+        })
     }
 }
