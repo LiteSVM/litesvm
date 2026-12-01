@@ -114,3 +114,28 @@ fn failed_transactions_use_the_same_retention_limit() {
     svm.send_transaction(next).unwrap();
     assert!(svm.get_transaction(&signature).is_none());
 }
+
+#[test]
+fn resending_a_transaction_does_not_evict_another_entry() {
+    let mut svm = LiteSVM::new()
+        .with_sigverify(false)
+        .with_transaction_history(2);
+    let payer = Keypair::new();
+    let recipient = Address::new_unique();
+    svm.airdrop(&payer.pubkey(), 10_000_000).unwrap();
+    svm.airdrop(&recipient, 1_000_000).unwrap();
+
+    let first_signature = svm
+        .send_transaction(transaction(&svm, &payer, &recipient, 1))
+        .unwrap()
+        .signature;
+    let second = transaction(&svm, &payer, &recipient, 2);
+    let second_signature = svm.send_transaction(second.clone()).unwrap().signature;
+
+    // Without sigverify the duplicate executes again instead of being rejected.
+    svm.send_transaction(second).unwrap();
+
+    // The re-send stored no new entry, so nothing should have been evicted.
+    assert!(svm.get_transaction(&first_signature).is_some());
+    assert!(svm.get_transaction(&second_signature).is_some());
+}

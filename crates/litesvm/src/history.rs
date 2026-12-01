@@ -33,7 +33,8 @@ impl TransactionHistory {
     pub fn add_new_transaction(&mut self, signature: Signature, result: TransactionResult) {
         let capacity = self.capacity;
         if capacity != 0 {
-            if self.entries.len() == capacity {
+            // Re-sending a signature replaces its entry, so only a new one evicts the oldest.
+            if !self.entries.contains_key(&signature) && self.entries.len() >= capacity {
                 self.entries.shift_remove_index(0);
             }
             self.entries.insert(signature, result);

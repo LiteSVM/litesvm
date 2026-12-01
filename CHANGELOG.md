@@ -6,6 +6,7 @@
 
 - Allow LiteSVM and Pinocchio 0.12 to resolve in the same Cargo project by accepting `solana-address` 2.8.x.
 - Honor the configured transaction history capacity independently of its backing allocation, including after resizing, re-enabling, and snapshot restoration.
+- Keep every transaction history entry when a transaction is re-sent with sigverify disabled. The re-send used to evict the oldest unrelated entry, so a full history shrank below its configured capacity.
 
 ## [0.18.2] - 2026-11-04
 
