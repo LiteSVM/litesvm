@@ -405,7 +405,8 @@
 
 - Initial release.
 
-[Unreleased]: https://github.com/LiteSVM/litesvm/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/LiteSVM/litesvm/compare/v0.18.3...HEAD
+[0.18.3]: https://github.com/LiteSVM/litesvm/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/LiteSVM/litesvm/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/LiteSVM/litesvm/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/LiteSVM/litesvm/compare/v0.17.0...v0.18.0

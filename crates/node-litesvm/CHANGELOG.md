@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- Omit ANSI color codes from `prettyLogs()` when `NO_COLOR` is nonempty ([#470](https://github.com/LiteSVM/litesvm/pull/470)).
 - Report native LiteSVM instance memory to V8 so garbage collection can reclaim unused instances sooner ([#444](https://github.com/LiteSVM/litesvm/pull/444)).
 - Keep deactivated address lookup tables usable during their cooldown when `warpToSlot` advances the clock ([#463](https://github.com/LiteSVM/litesvm/pull/463)).
 - Avoid a panic when an invoked program’s loader account is missing ([#468](https://github.com/LiteSVM/litesvm/pull/468)).
