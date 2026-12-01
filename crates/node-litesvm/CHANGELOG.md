@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-01
+
+### Changed
+
+- Upgrade the Rust backend to LiteSVM 0.18.3, including the updated mainnet feature set ([#471](https://github.com/LiteSVM/litesvm/pull/471)).
+
+### Fixed
+
+- Report native LiteSVM instance memory to V8 so garbage collection can reclaim unused instances sooner ([#444](https://github.com/LiteSVM/litesvm/pull/444)).
+- Keep deactivated address lookup tables usable during their cooldown when `warpToSlot` advances the clock ([#463](https://github.com/LiteSVM/litesvm/pull/463)).
+- Avoid a panic when an invoked program’s loader account is missing ([#468](https://github.com/LiteSVM/litesvm/pull/468)).
+- Charge fees and record transactions that fail to load accounts after fee-payer validation ([#469](https://github.com/LiteSVM/litesvm/pull/469)). Failed durable nonce transactions advance the nonce ([#459](https://github.com/LiteSVM/litesvm/pull/459)), and failed transactions that drain the fee payer remove its account ([#460](https://github.com/LiteSVM/litesvm/pull/460)).
+- Honor the configured transaction history capacity ([#441](https://github.com/LiteSVM/litesvm/pull/441)) and preserve unrelated entries when resending a transaction with signature verification disabled ([#472](https://github.com/LiteSVM/litesvm/pull/472)).
+
 ## [1.6.2] - 2026-11-04
 
 ### Changed
