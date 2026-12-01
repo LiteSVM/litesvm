@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Allow LiteSVM and Pinocchio 0.12 to resolve in the same Cargo project by accepting `solana-address` 2.8.x.
 - Honor the configured transaction history capacity independently of its backing allocation, including after resizing, re-enabling, and snapshot restoration.
 
 ## [0.18.2] - 2026-11-04
