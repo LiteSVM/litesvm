@@ -2,13 +2,23 @@
 
 ## [Unreleased]
 
+## [0.18.3] - 2026-12-01
+
+### Changed
+
+- Update the bundled mainnet feature set to match Solana mainnet-beta as of 2026-11-30 ([#471](https://github.com/LiteSVM/litesvm/pull/471)).
+
 ### Fixed
 
-- Allow LiteSVM and Pinocchio 0.12 to resolve in the same Cargo project by accepting `solana-address` 2.8.x.
+- Allow LiteSVM and Pinocchio 0.12 to resolve in the same Cargo project by accepting `solana-address` 2.8.x ([#473](https://github.com/LiteSVM/litesvm/pull/473)).
 - Charge the fee of a transaction that fails while loading its accounts after the fee payer is validated (`InvalidProgramForExecution`, `MaxLoadedAccountsDataSizeExceeded`), record it in the history and advance its durable nonce, as Agave commits it fees-only. It used to be dropped, so it could be sent again and its nonce reused ([#469](https://github.com/LiteSVM/litesvm/pull/469)).
-- Honor the configured transaction history capacity independently of its backing allocation, including after resizing, re-enabling, and snapshot restoration.
-- Keep every transaction history entry when a transaction is re-sent with sigverify disabled. The re-send used to evict the oldest unrelated entry, so a full history shrank below its configured capacity.
-- Check a program's owner against the list of loaders, as Agave does, instead of loading the loader account. A transaction used to panic when the loader account was missing ([#461](https://github.com/LiteSVM/litesvm/issues/461)).
+- Honor the configured transaction history capacity independently of its backing allocation, including after resizing, re-enabling, and snapshot restoration ([#441](https://github.com/LiteSVM/litesvm/pull/441)).
+- Keep every transaction history entry when a transaction is re-sent with sigverify disabled. The re-send used to evict the oldest unrelated entry, so a full history shrank below its configured capacity ([#472](https://github.com/LiteSVM/litesvm/pull/472)).
+- Check a program's owner against the list of loaders, as Agave does, instead of loading the loader account. A transaction used to panic when the loader account was missing ([#468](https://github.com/LiteSVM/litesvm/pull/468)).
+- Advance the durable nonce when a durable nonce transaction fails during execution ([#459](https://github.com/LiteSVM/litesvm/pull/459)).
+- Remove a failed transaction’s fee payer account when the fee drains its balance to zero ([#460](https://github.com/LiteSVM/litesvm/pull/460)).
+- Advance the slot hashes on forward warps so address lookup tables resolve throughout their 512-slot deactivation cooldown ([#463](https://github.com/LiteSVM/litesvm/pull/463)).
+- Honor a nonempty `NO_COLOR` setting in pretty transaction logs ([#470](https://github.com/LiteSVM/litesvm/pull/470)).
 
 ## [0.18.2] - 2026-11-04
 
@@ -395,7 +405,8 @@
 
 - Initial release.
 
-[Unreleased]: https://github.com/LiteSVM/litesvm/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/LiteSVM/litesvm/compare/v0.18.3...HEAD
+[0.18.3]: https://github.com/LiteSVM/litesvm/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/LiteSVM/litesvm/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/LiteSVM/litesvm/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/LiteSVM/litesvm/compare/v0.17.0...v0.18.0
