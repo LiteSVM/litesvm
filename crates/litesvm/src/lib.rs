@@ -1294,14 +1294,6 @@ impl LiteSVM {
         let mut loaded_tx_data_size =
             LoadedTransactionDataSize::with_max_size(tx_config.loaded_accounts_data_size_limit);
 
-        if let Err(e) = loaded_tx_data_size.increase_calculated_data_size(
-            tx.message()
-                .num_lookup_tables()
-                .saturating_mul(ADDRESS_LOOKUP_TABLE_BASE_SIZE),
-        ) {
-            return ProcessedTransaction::failed(e, fee, payer_key, loaded_tx_data_size.size());
-        }
-
         let mut pre_rent_state_infos = Vec::with_capacity(account_keys.len());
         let mut counted_programdata = HashSet::new();
         let maybe_accounts = account_keys
@@ -1347,6 +1339,14 @@ impl LiteSVM {
                         )?;
                         validated_fee_payer = true;
                         payer_key = Some(*key);
+                        // Agave meters the lookup tables when it loads the accounts, after the
+                        // fee payer is validated, so exceeding the limit here is charged:
+                        // https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/account_loader.rs#L535-L539
+                        loaded_tx_data_size.increase_calculated_data_size(
+                            message
+                                .num_lookup_tables()
+                                .saturating_mul(ADDRESS_LOOKUP_TABLE_BASE_SIZE),
+                        )?;
                     }
                     (loaded_size, account)
                 };
@@ -1544,7 +1544,9 @@ impl LiteSVM {
     }
 
     /// Runs the transaction without committing anything. The returned payer is
-    /// set only when the transaction executed, i.e. when its fee must be charged.
+    /// set when the fee must be charged: when the transaction executed, and when
+    /// it failed to load its accounts after the fee payer was validated, which
+    /// Agave commits as a fees-only transaction.
     fn check_and_process_transaction(
         &self,
         sanitized_tx: &SanitizedTransaction,
@@ -1573,15 +1575,24 @@ impl LiteSVM {
             core::arch::asm!("emms", options(nomem, nostack, preserves_flags));
         }
         let Some(ctx) = context else {
+            // `payer_key` is only set once the fee payer is validated, so a
+            // transaction that fails past that point is fees-only.
+            let fees_only = payer_key.is_some();
             return Ok((
                 ExecutionResult {
                     tx_result: result,
+                    signature: if fees_only {
+                        *sanitized_tx.signature()
+                    } else {
+                        Signature::default()
+                    },
                     compute_units_consumed,
+                    included: fees_only,
                     fee,
                     loaded_accounts_data_size,
                     ..Default::default()
                 },
-                None,
+                payer_key,
             ));
         };
         let inner_instructions = inner_instructions_list_from_instruction_trace(&ctx);

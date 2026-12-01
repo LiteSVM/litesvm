@@ -2,6 +2,7 @@ use {
     litesvm::LiteSVM,
     solana_account::Account,
     solana_address::{address, Address},
+    solana_compute_budget_interface::ComputeBudgetInstruction,
     solana_instruction::{error::InstructionError, Instruction},
     solana_keypair::Keypair,
     solana_message::Message,
@@ -73,6 +74,88 @@ fn test_fees_failed_transaction() {
     let balance_after = svm.get_balance(&from).unwrap();
     let expected_fee = 5000;
     assert_eq!(initial_balance - balance_after, expected_fee);
+    assert!(svm.get_transaction(&signature).unwrap().is_err());
+}
+
+#[test_log::test]
+fn test_fees_transaction_that_fails_to_load_its_program() {
+    // Agave commits a transaction that fails while loading its accounts as
+    // fees-only: the fee is charged and the signature is recorded.
+    let from_keypair = Keypair::new();
+    let from = from_keypair.pubkey();
+
+    let mut svm = LiteSVM::new();
+    let initial_balance = 1_000_000_000;
+    svm.airdrop(&from, initial_balance).unwrap();
+    let not_a_program = Address::new_unique();
+    svm.set_account(
+        not_a_program,
+        Account {
+            lamports: 1_000_000,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let instruction = Instruction {
+        program_id: not_a_program,
+        accounts: vec![],
+        data: vec![],
+    };
+    let tx = Transaction::new(
+        &[&from_keypair],
+        Message::new(&[instruction], Some(&from)),
+        svm.latest_blockhash(),
+    );
+    let signature = tx.signatures[0];
+
+    let err = svm.send_transaction(tx.clone()).unwrap_err();
+    assert_eq!(err.err, TransactionError::InvalidProgramForExecution);
+    assert_eq!(err.meta.signature, signature);
+    assert_eq!(initial_balance - svm.get_balance(&from).unwrap(), 5000);
+    assert_eq!(
+        svm.get_transaction(&signature)
+            .unwrap()
+            .as_ref()
+            .unwrap_err()
+            .err,
+        TransactionError::InvalidProgramForExecution
+    );
+
+    // It was processed, so it cannot be sent again.
+    assert_eq!(
+        svm.send_transaction(tx).unwrap_err().err,
+        TransactionError::AlreadyProcessed
+    );
+    assert_eq!(initial_balance - svm.get_balance(&from).unwrap(), 5000);
+}
+
+#[test_log::test]
+fn test_fees_transaction_that_exceeds_loaded_accounts_data_size() {
+    let from_keypair = Keypair::new();
+    let from = from_keypair.pubkey();
+
+    let mut svm = LiteSVM::new();
+    let initial_balance = 1_000_000_000;
+    svm.airdrop(&from, initial_balance).unwrap();
+    let tx = Transaction::new(
+        &[&from_keypair],
+        Message::new(
+            &[
+                ComputeBudgetInstruction::set_loaded_accounts_data_size_limit(1),
+                transfer(&from, &Address::new_unique(), 1_000_000),
+            ],
+            Some(&from),
+        ),
+        svm.latest_blockhash(),
+    );
+    let signature = tx.signatures[0];
+
+    let err = svm.send_transaction(tx).unwrap_err();
+    assert_eq!(err.err, TransactionError::MaxLoadedAccountsDataSizeExceeded);
+    assert_eq!(
+        initial_balance - svm.get_balance(&from).unwrap(),
+        err.meta.fee
+    );
     assert!(svm.get_transaction(&signature).unwrap().is_err());
 }
 

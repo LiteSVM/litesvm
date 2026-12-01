@@ -361,11 +361,16 @@ fn test_loaded_accounts_data_size_counts_address_lookup_tables() {
     .unwrap();
     let tx =
         VersionedTransaction::try_new(VersionedMessage::V0(message), &[&from_keypair]).unwrap();
+    let balance_before = svm.get_balance(&from).unwrap();
     let tx_res = svm.send_transaction(tx);
 
+    let err = tx_res.unwrap_err();
+    assert_eq!(err.err, TransactionError::MaxLoadedAccountsDataSizeExceeded);
+    // the fee payer was validated before the lookup table was metered, so the
+    // fee is charged as in Agave
     assert_eq!(
-        tx_res.unwrap_err().err,
-        TransactionError::MaxLoadedAccountsDataSizeExceeded
+        svm.get_balance(&from).unwrap(),
+        balance_before - err.meta.fee
     );
 }
 

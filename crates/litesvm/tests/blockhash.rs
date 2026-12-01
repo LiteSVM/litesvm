@@ -154,3 +154,65 @@ fn test_failed_durable_nonce_transaction_advances_nonce() {
         TransactionError::BlockhashNotFound
     );
 }
+
+#[test_log::test]
+fn test_durable_nonce_transaction_that_fails_to_load_advances_nonce() {
+    let from_keypair = Keypair::new();
+    let from = from_keypair.pubkey();
+    let nonce_kp = Keypair::new();
+
+    let mut svm = LiteSVM::new();
+
+    svm.airdrop(&from, 1_000_000_000).unwrap();
+    let create_nonce_ixns = solana_system_interface::instruction::create_nonce_account(
+        &from,
+        &nonce_kp.pubkey(),
+        &from,
+        1_500_000,
+    );
+    let tx = Transaction::new(
+        &[&from_keypair, &nonce_kp],
+        Message::new_with_blockhash(&create_nonce_ixns, Some(&from), &svm.latest_blockhash()),
+        svm.latest_blockhash(),
+    );
+    svm.send_transaction(tx).unwrap();
+    let nonce = data_from_account(&svm.get_account(&nonce_kp.pubkey()).unwrap()).blockhash();
+    svm.expire_blockhash();
+
+    // The called account is not a program, so the transaction fails while
+    // loading its accounts, after the nonce and the fee payer are validated.
+    let not_a_program = Address::new_unique();
+    svm.set_account(
+        not_a_program,
+        solana_account::Account {
+            lamports: 1_000_000,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let advance_ix = advance_nonce_account(&nonce_kp.pubkey(), &from);
+    let call_ix = solana_instruction::Instruction::new_with_bytes(not_a_program, &[], vec![]);
+    let msg = Message::new_with_blockhash(&[advance_ix, call_ix], Some(&from), &nonce);
+    let tx = Transaction::new(&[&from_keypair], msg, nonce);
+    let balance_before = svm.get_balance(&from).unwrap();
+    assert_eq!(
+        svm.send_transaction(tx).unwrap_err().err,
+        TransactionError::InvalidProgramForExecution
+    );
+    assert_eq!(svm.get_balance(&from).unwrap(), balance_before - 5000);
+
+    // The nonce advanced with the fee, so another transaction cannot use it.
+    let advanced = data_from_account(&svm.get_account(&nonce_kp.pubkey()).unwrap());
+    assert_eq!(
+        advanced.durable_nonce,
+        solana_nonce::state::DurableNonce::from_blockhash(&svm.latest_blockhash())
+    );
+    let advance_ix = advance_nonce_account(&nonce_kp.pubkey(), &from);
+    let transfer_ix = transfer(&from, &Address::new_unique(), 1_000_000);
+    let msg = Message::new_with_blockhash(&[advance_ix, transfer_ix], Some(&from), &nonce);
+    let replay = Transaction::new(&[&from_keypair], msg, nonce);
+    assert_eq!(
+        svm.send_transaction(replay).unwrap_err().err,
+        TransactionError::BlockhashNotFound
+    );
+}
