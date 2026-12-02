@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Make `set_epoch_stakes` keep the last stake of a vote account listed more than once, and remove it on a stake of `0`, as `set_epoch_stake` does. A repeated vote account used to be counted once per entry in the total stake but only once in its own stake, so `sol_get_epoch_stake` returned a total larger than the sum of the vote stakes.
+
 ## [0.18.3] - 2026-12-01
 
 ### Changed
