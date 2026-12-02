@@ -331,8 +331,7 @@ use {
         history::TransactionHistory,
         programs::load_default_programs,
         types::{
-            ExecutionResult, FailedTransactionMetadata, TransactionBalances, TransactionMetadata,
-            TransactionResult,
+            ExecutionResult, FailedTransactionMetadata, TransactionMetadata, TransactionResult,
         },
         utils::{
             create_blockhash,
@@ -1610,6 +1609,8 @@ impl LiteSVM {
                     included: fees_only,
                     fee,
                     loaded_accounts_data_size,
+                    balances: (fees_only && self.transaction_balance_recording)
+                        .then(|| self.collect_fee_only_balances(sanitized_tx.message(), fee)),
                     ..Default::default()
                 },
                 payer_key,
@@ -1628,29 +1629,10 @@ impl LiteSVM {
             .filter_map(|(idx, pair)| message.is_writable(idx).then_some(pair))
             .collect();
         let balances = self.transaction_balance_recording.then(|| {
-            let (pre_balances, pre_token_balances) =
-                transaction_balances::collect_balances(message, |key| {
-                    self.accounts.get_account_ref(key)
-                });
-            let (post_balances, post_token_balances) = if result.is_ok() {
-                self.collect_post_balances(message, &post_accounts)
+            if result.is_ok() {
+                self.collect_executed_balances(message, &post_accounts)
             } else {
-                // Failed instruction writes roll back. Only the fee changes balances.
-                let mut post_balances = pre_balances.clone();
-                if let Some(index) = message
-                    .account_keys()
-                    .iter()
-                    .position(|key| Some(*key) == payer_key)
-                {
-                    post_balances[index] -= fee;
-                }
-                (post_balances, pre_token_balances.clone())
-            };
-            TransactionBalances {
-                pre_balances,
-                pre_token_balances,
-                post_balances,
-                post_token_balances,
+                self.collect_fee_only_balances(message, fee)
             }
         });
         let exec_result = ExecutionResult {

@@ -1,5 +1,8 @@
 use {
-    crate::{types::TokenBalance, LiteSVM},
+    crate::{
+        types::{TokenBalance, TransactionBalances},
+        LiteSVM,
+    },
     solana_account::{AccountSharedData, ReadableAccount},
     solana_address::Address,
     solana_message::SanitizedMessage,
@@ -57,21 +60,53 @@ fn token_balance<'a>(
 }
 
 impl LiteSVM {
-    pub(crate) fn collect_post_balances(
+    /// Returns the balances of a successful transaction: the live state before
+    /// it, and the live state overlaid with its writable `post_accounts` after.
+    pub(crate) fn collect_executed_balances(
         &self,
         message: &SanitizedMessage,
         post_accounts: &[(Address, AccountSharedData)],
-    ) -> (Vec<u64>, Vec<TokenBalance>) {
+    ) -> TransactionBalances {
+        let (pre_balances, pre_token_balances) =
+            collect_balances(message, |key| self.accounts.get_account_ref(key));
         let post_accounts: crate::HashMap<_, _> = post_accounts
             .iter()
             .map(|(key, account)| (key, account))
             .collect();
-        collect_balances(message, |key| {
+        let (post_balances, post_token_balances) = collect_balances(message, |key| {
             // A mint initialized in this transaction must be read from its post-state too.
             post_accounts
                 .get(key)
                 .copied()
                 .or_else(|| self.accounts.get_account_ref(key))
-        })
+        });
+        TransactionBalances {
+            pre_balances,
+            post_balances,
+            pre_token_balances,
+            post_token_balances,
+        }
+    }
+
+    /// Returns the balances of a transaction that is charged `fee` while every
+    /// other write is rolled back: the post balances are the live pre balances
+    /// with only the fee payer debited.
+    pub(crate) fn collect_fee_only_balances(
+        &self,
+        message: &SanitizedMessage,
+        fee: u64,
+    ) -> TransactionBalances {
+        let (pre_balances, pre_token_balances) =
+            collect_balances(message, |key| self.accounts.get_account_ref(key));
+        let mut post_balances = pre_balances.clone();
+        // The fee payer is always the first account key, and fee payer
+        // validation guarantees it holds at least `fee` lamports.
+        post_balances[0] -= fee;
+        TransactionBalances {
+            post_token_balances: pre_token_balances.clone(),
+            pre_balances,
+            post_balances,
+            pre_token_balances,
+        }
     }
 }

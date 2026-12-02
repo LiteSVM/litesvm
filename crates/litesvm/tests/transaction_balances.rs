@@ -302,11 +302,36 @@ fn failed_execution_rolls_back_writes_and_reports_fee_with_recording_on_or_off()
 }
 
 #[test]
-fn rejections_and_fees_only_load_failures_do_not_charge_fees() {
+fn rejections_do_not_charge_fees_or_record_balances() {
     let (mut svm, payer) = funded_svm(true);
     let recipient = Address::new_unique();
     let expired = transaction(&svm, &payer, &[transfer(&payer.pubkey(), &recipient, 1)]);
     svm.expire_blockhash();
+    let simulated = svm.simulate_transaction(expired.clone()).unwrap_err();
+    let sent = svm.send_transaction(expired).unwrap_err();
+    assert_eq!(simulated, sent);
+    assert_eq!(sent.err, TransactionError::BlockhashNotFound);
+    assert!(!sent.fee_charged);
+    assert!(sent.meta.balances.is_none());
+    assert_eq!(svm.get_balance(&payer.pubkey()), Some(1_000_000_000));
+
+    let unfunded = Keypair::new();
+    let invalid_payer = transaction(
+        &svm,
+        &unfunded,
+        &[transfer(&unfunded.pubkey(), &recipient, 1)],
+    );
+    let simulated = svm.simulate_transaction(invalid_payer.clone()).unwrap_err();
+    let sent = svm.send_transaction(invalid_payer).unwrap_err();
+    assert_eq!(sent, simulated);
+    assert!(!sent.fee_charged);
+    assert!(sent.meta.balances.is_none());
+}
+
+#[test]
+fn fees_only_load_failures_charge_fee_and_record_balances() {
+    let (mut svm, payer) = funded_svm(true);
+    let recipient = Address::new_unique();
     let missing_program = transaction(
         &svm,
         &payer,
@@ -325,7 +350,6 @@ fn rejections_and_fees_only_load_failures_do_not_charge_fees() {
         ],
     );
     for (tx, expected) in [
-        (expired, TransactionError::BlockhashNotFound),
         (
             missing_program,
             TransactionError::InvalidProgramForExecution,
@@ -335,25 +359,23 @@ fn rejections_and_fees_only_load_failures_do_not_charge_fees() {
             TransactionError::MaxLoadedAccountsDataSizeExceeded,
         ),
     ] {
+        let payer_before = svm.get_balance(&payer.pubkey()).unwrap();
         let simulated = svm.simulate_transaction(tx.clone()).unwrap_err();
+        assert_eq!(svm.get_balance(&payer.pubkey()), Some(payer_before));
         let sent = svm.send_transaction(tx).unwrap_err();
         assert_eq!(simulated, sent);
         assert_eq!(sent.err, expected);
-        assert!(!sent.fee_charged);
-        assert!(sent.meta.balances.is_none());
-        assert_eq!(svm.get_balance(&payer.pubkey()), Some(1_000_000_000));
+        assert!(sent.fee_charged);
+        assert_eq!(
+            svm.get_balance(&payer.pubkey()),
+            Some(payer_before - sent.meta.fee)
+        );
+        let balances = sent.meta.balances.unwrap();
+        assert_eq!(balances.pre_balances[0], payer_before);
+        let mut expected_post = balances.pre_balances.clone();
+        expected_post[0] -= sent.meta.fee;
+        assert_eq!(balances.post_balances, expected_post);
     }
-    let unfunded = Keypair::new();
-    let invalid_payer = transaction(
-        &svm,
-        &unfunded,
-        &[transfer(&unfunded.pubkey(), &recipient, 1)],
-    );
-    let simulated = svm.simulate_transaction(invalid_payer.clone()).unwrap_err();
-    let sent = svm.send_transaction(invalid_payer).unwrap_err();
-    assert_eq!(sent, simulated);
-    assert!(!sent.fee_charged);
-    assert!(sent.meta.balances.is_none());
 }
 
 #[test]
