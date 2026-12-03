@@ -934,25 +934,28 @@ impl LiteSVM {
         Ok(())
     }
 
-    /// Replaces all per-vote epoch stakes. The cluster total becomes the
-    /// checked sum of `stakes` (zero entries are dropped).
+    /// Replaces all per-vote epoch stakes. A vote account listed more than
+    /// once keeps its last stake, and a stake of `0` removes it, as with
+    /// [`set_epoch_stake`](LiteSVM::set_epoch_stake). The cluster total becomes
+    /// the checked sum of the resulting per-vote stakes.
     ///
     /// Returns [`LiteSVMError::EpochStakeOverflow`] if the sum overflows `u64`.
     pub fn set_epoch_stakes(
         &mut self,
         stakes: impl IntoIterator<Item = (Address, u64)>,
     ) -> Result<(), LiteSVMError> {
-        let mut total = 0u64;
         let mut map = HashMap::new();
         for (vote_account, stake) in stakes {
             if stake == 0 {
-                continue;
+                map.remove(&vote_account);
+            } else {
+                map.insert(vote_account, stake);
             }
-            total = total
-                .checked_add(stake)
-                .ok_or(LiteSVMError::EpochStakeOverflow)?;
-            map.insert(vote_account, stake);
         }
+        let total = map
+            .values()
+            .try_fold(0u64, |total, stake| total.checked_add(*stake))
+            .ok_or(LiteSVMError::EpochStakeOverflow)?;
         self.epoch_vote_stakes = map;
         self.epoch_total_stake = total;
         Ok(())
