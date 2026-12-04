@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fail with `ProgramAccountNotFound` when a transaction calls a program account that does not exist, as Agave does. It used to fail with `InvalidProgramForExecution`, the error for an account that exists but is not a program ([#477](https://github.com/LiteSVM/litesvm/pull/477)).
+
 ## [0.18.3] - 2026-12-01
 
 ### Changed

@@ -130,6 +130,42 @@ fn test_fees_transaction_that_fails_to_load_its_program() {
 }
 
 #[test_log::test]
+fn test_fees_transaction_that_calls_a_missing_program() {
+    // Agave fails a transaction whose program account does not exist with
+    // `ProgramAccountNotFound` and commits it fees-only.
+    let from_keypair = Keypair::new();
+    let from = from_keypair.pubkey();
+
+    let mut svm = LiteSVM::new();
+    let initial_balance = 1_000_000_000;
+    svm.airdrop(&from, initial_balance).unwrap();
+    let missing_program = Address::new_unique();
+    let instruction = Instruction {
+        program_id: missing_program,
+        accounts: vec![],
+        data: vec![],
+    };
+    let tx = Transaction::new(
+        &[&from_keypair],
+        Message::new(&[instruction], Some(&from)),
+        svm.latest_blockhash(),
+    );
+    let signature = tx.signatures[0];
+
+    let err = svm.send_transaction(tx).unwrap_err();
+    assert_eq!(err.err, TransactionError::ProgramAccountNotFound);
+    assert_eq!(initial_balance - svm.get_balance(&from).unwrap(), 5000);
+    assert_eq!(
+        svm.get_transaction(&signature)
+            .unwrap()
+            .as_ref()
+            .unwrap_err()
+            .err,
+        TransactionError::ProgramAccountNotFound
+    );
+}
+
+#[test_log::test]
 fn test_fees_transaction_that_exceeds_loaded_accounts_data_size() {
     let from_keypair = Keypair::new();
     let from = from_keypair.pubkey();
