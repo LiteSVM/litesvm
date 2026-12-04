@@ -167,7 +167,7 @@ pub fn test_nonexistent_program() {
         0,
     );
     let err = svm.send_transaction(tx).unwrap_err();
-    assert_eq!(err.err, TransactionError::InvalidProgramForExecution);
+    assert_eq!(err.err, TransactionError::ProgramAccountNotFound);
 
     // A deleted program fails the same way, even while it is in the program cache.
     svm.add_program(program_id, &read_counter_program())
@@ -182,7 +182,7 @@ pub fn test_nonexistent_program() {
         1,
     );
     let err = svm.send_transaction(tx).unwrap_err();
-    assert_eq!(err.err, TransactionError::InvalidProgramForExecution);
+    assert_eq!(err.err, TransactionError::ProgramAccountNotFound);
 }
 
 #[test]
