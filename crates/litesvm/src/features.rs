@@ -1,7 +1,7 @@
 use solana_address::Address;
 
 /// Feature gates currently activated on Solana mainnet-beta, paired with their
-/// activation slot, sourced from the cluster on 2026-12-01.
+/// activation slot, sourced from the cluster on 2026-12-07.
 pub const MAINNET_ACTIVE_FEATURES: &[(Address, u64)] = &[
     (agave_feature_set::deprecate_rewards_sysvar::ID, 55728001),
     (agave_feature_set::pico_inflation::ID, 57456000),
@@ -742,6 +742,7 @@ pub const MAINNET_ACTIVE_FEATURES: &[(Address, u64)] = &[
         agave_feature_set::upgrade_bpf_stake_program_to_v5::ID,
         427248000,
     ),
+    (agave_feature_set::enable_sha512_syscall::ID, 476496000),
     (
         agave_feature_set::relax_post_exec_min_balance_check::ID,
         443664000,
