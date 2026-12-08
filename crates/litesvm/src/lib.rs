@@ -426,6 +426,7 @@ mod programs;
 pub mod register_tracing;
 #[cfg(feature = "register-tracing")]
 pub mod register_tracing_filter;
+mod transaction_balances;
 mod utils;
 
 /// Latest slot at which mainnet-beta activated a feature in [`MAINNET_ACTIVE_FEATURES`]; LiteSVM's default starting slot.
@@ -461,6 +462,7 @@ pub struct LiteSVM {
     compute_budget: Option<ComputeBudget>,
     sigverify: bool,
     blockhash_check: bool,
+    transaction_balance_recording: bool,
     fee_structure: FeeStructure,
     log_bytes_limit: Option<usize>,
     custom_syscalls: Vec<(String, BuiltinFunctionRegisterer)>,
@@ -503,6 +505,7 @@ impl LiteSVM {
             compute_budget: None,
             sigverify: false,
             blockhash_check: false,
+            transaction_balance_recording: false,
             fee_structure: FeeStructure::default(),
             log_bytes_limit: Some(10_000),
             custom_syscalls: Vec::new(),
@@ -590,6 +593,16 @@ impl LiteSVM {
     /// Enables or disables the blockhash check.
     pub fn with_blockhash_check(mut self, check: bool) -> Self {
         self.set_blockhash_check(check);
+        self
+    }
+
+    /// Enables or disables pre/post lamport and SPL token balance recording.
+    ///
+    /// Recording is disabled by default. When enabled, transactions that reach execution
+    /// return balances in their metadata, including failed transactions. Simulated failures
+    /// report the fee debit that sending would apply, without changing live accounts.
+    pub fn with_transaction_balance_recording(mut self, enabled: bool) -> Self {
+        self.transaction_balance_recording = enabled;
         self
     }
 
@@ -1596,6 +1609,8 @@ impl LiteSVM {
                     included: fees_only,
                     fee,
                     loaded_accounts_data_size,
+                    balances: (fees_only && self.transaction_balance_recording)
+                        .then(|| self.collect_fee_only_balances(sanitized_tx.message(), fee)),
                     ..Default::default()
                 },
                 payer_key,
@@ -1608,25 +1623,31 @@ impl LiteSVM {
             ..
         } = ctx.into();
         let message = sanitized_tx.message();
-        let post_accounts = accounts
+        let post_accounts: Vec<_> = accounts
             .into_iter()
             .enumerate()
             .filter_map(|(idx, pair)| message.is_writable(idx).then_some(pair))
             .collect();
-        Ok((
-            ExecutionResult {
-                tx_result: result,
-                signature: *sanitized_tx.signature(),
-                post_accounts,
-                inner_instructions,
-                compute_units_consumed,
-                return_data,
-                included: true,
-                fee,
-                loaded_accounts_data_size,
-            },
-            payer_key,
-        ))
+        let balances = self.transaction_balance_recording.then(|| {
+            if result.is_ok() {
+                self.collect_executed_balances(message, &post_accounts)
+            } else {
+                self.collect_fee_only_balances(message, fee)
+            }
+        });
+        let exec_result = ExecutionResult {
+            tx_result: result,
+            signature: *sanitized_tx.signature(),
+            post_accounts,
+            inner_instructions,
+            compute_units_consumed,
+            return_data,
+            included: true,
+            fee,
+            loaded_accounts_data_size,
+            balances,
+        };
+        Ok((exec_result, payer_key))
     }
 
     /// Submits a signed transaction.
@@ -1646,6 +1667,7 @@ impl LiteSVM {
             included,
             fee,
             loaded_accounts_data_size,
+            balances,
         } = match self.sanitize_transaction(tx.into(), self.sigverify) {
             Ok(s_tx) => self.execute_sanitized_transaction(&s_tx, log_collector.clone()),
             Err(e) => e.into(),
@@ -1661,10 +1683,15 @@ impl LiteSVM {
             signature,
             fee,
             loaded_accounts_data_size,
+            balances,
         };
 
         if let Err(tx_err) = tx_result {
-            let err = TransactionResult::Err(FailedTransactionMetadata { err: tx_err, meta });
+            let err = TransactionResult::Err(FailedTransactionMetadata {
+                err: tx_err,
+                meta,
+                fee_charged: included,
+            });
             if included && self.history.is_enabled() {
                 self.history.add_new_transaction(signature, err.clone());
             }
@@ -1701,7 +1728,8 @@ impl LiteSVM {
             return_data,
             fee,
             loaded_accounts_data_size,
-            ..
+            balances,
+            included,
         } = self
             .sanitize_transaction(tx.into(), self.sigverify)
             .map_err(ExecutionResult::from)
@@ -1718,10 +1746,15 @@ impl LiteSVM {
             return_data,
             fee,
             loaded_accounts_data_size,
+            balances,
         };
 
         if let Err(tx_err) = tx_result {
-            Err(FailedTransactionMetadata { err: tx_err, meta })
+            Err(FailedTransactionMetadata {
+                err: tx_err,
+                meta,
+                fee_charged: included,
+            })
         } else {
             Ok(SimulatedTransactionInfo {
                 meta,
