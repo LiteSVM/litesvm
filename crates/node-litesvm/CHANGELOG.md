@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fail with `ProgramAccountNotFound` instead of `InvalidProgramForExecution` when a transaction calls a program that does not exist, matching Agave ([#477](https://github.com/LiteSVM/litesvm/pull/477)).
+
 ## [1.6.3] - 2026-12-01
 
 ### Changed

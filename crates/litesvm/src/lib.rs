@@ -1412,6 +1412,12 @@ impl LiteSVM {
                 if native_loader::check_id(program_id) {
                     return Ok(program_index as IndexOfAccount);
                 }
+                // Agave reports a missing program account before checking its owner:
+                // https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/account_loader.rs#L606-L610
+                if self.accounts.get_account_ref(program_id).is_none() {
+                    error!("Program account {program_id} not found.");
+                    return Err(TransactionError::ProgramAccountNotFound);
+                }
                 if !program_account.executable() {
                     error!("Program account {program_id} is not executable.");
                     return Err(TransactionError::InvalidProgramForExecution);

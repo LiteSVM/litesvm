@@ -31,7 +31,7 @@ test("non-existent program", async () => {
 		const err = result.err();
 		assert.strictEqual(
 			err,
-			TransactionErrorFieldless.InvalidProgramForExecution,
+			TransactionErrorFieldless.ProgramAccountNotFound,
 		);
 	} else {
 		throw new Error("Expected transaction failure");
