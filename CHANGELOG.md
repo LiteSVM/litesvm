@@ -5,6 +5,7 @@
 ### Fixed
 
 - Fail with `ProgramAccountNotFound` when a transaction calls a program account that does not exist, as Agave does. It used to fail with `InvalidProgramForExecution`, the error for an account that exists but is not a program ([#477](https://github.com/LiteSVM/litesvm/pull/477)).
+- Resolve actionable Rust dependency advisories by updating `serde_json` to 1.0.157, updating `solana-secp256k1-program` to 3.1.1 and relaxing `solana-signature` to accept 3.6.x (removing vulnerable `crypto-bigint` 0.5.5), replacing yanked `pin-project-lite` 0.2.17, and lowering the workspace `serde` requirement off yanked 1.0.229.
 
 ## [0.18.3] - 2026-12-01
 

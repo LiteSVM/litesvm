@@ -1,0 +1,10 @@
+[advisories]
+ignore = [
+    # Hard-pinned by agave-precompiles 4.3.2 (ed25519-dalek = "=1.0.1").
+    # Optional behind the `precompiles` feature; fixed upstream in Agave 5.0 (solana-ed25519).
+    "RUSTSEC-2022-0093",
+    "RUSTSEC-2024-0344",
+    # AVX-512 backend bug in curve25519-dalek 3.2.0 / 4.1.3 (fixed in >=5.1.0).
+    # Pulled transitively by agave-precompiles 4.3.2, solana-curve25519 4.0.1, and solana-zk-sdk 7.0.1.
+    "RUSTSEC-2026-0620",
+]
