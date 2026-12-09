@@ -3,7 +3,7 @@ use {
     solana_account::Account,
     solana_address::{address, Address},
     solana_clock::Clock,
-    solana_instruction::{account_meta::AccountMeta, Instruction},
+    solana_instruction::{account_meta::AccountMeta, error::InstructionError, Instruction},
     solana_keypair::Keypair,
     solana_loader_v3_interface::{
         get_program_data_address, instruction::UpgradeableLoaderInstruction,
@@ -13,7 +13,9 @@ use {
     solana_native_token::LAMPORTS_PER_SOL,
     solana_sdk_ids::bpf_loader_upgradeable,
     solana_signer::Signer,
+    solana_system_interface::instruction::transfer,
     solana_transaction::Transaction,
+    solana_transaction_error::TransactionError,
     std::path::PathBuf,
     wincode::{Deserialize, Serialize},
 };
@@ -76,6 +78,104 @@ fn invoke_counter(
     svm.send_transaction(tx).unwrap();
 }
 
+fn close_program_ix(
+    programdata_address: Address,
+    authority: Address,
+    program_id: Address,
+) -> Instruction {
+    Instruction::new_with_bytes(
+        bpf_loader_upgradeable::id(),
+        &UpgradeableLoaderInstruction::serialize(&UpgradeableLoaderInstruction::Close {
+            tombstone: false,
+        })
+        .unwrap(),
+        vec![
+            AccountMeta::new(programdata_address, false),
+            AccountMeta::new(authority, false),
+            AccountMeta::new_readonly(authority, true),
+            AccountMeta::new(program_id, false),
+        ],
+    )
+}
+
+fn send(svm: &mut LiteSVM, payer: &Keypair, ixs: &[Instruction]) -> Result<(), TransactionError> {
+    let tx = Transaction::new(
+        &[payer],
+        Message::new_with_blockhash(ixs, Some(&payer.pubkey()), &svm.latest_blockhash()),
+        svm.latest_blockhash(),
+    );
+    svm.send_transaction(tx).map(|_| ()).map_err(|e| e.err)
+}
+
+#[test_log::test]
+fn closed_upgradeable_program_cannot_be_invoked() {
+    // The message orders the program and programdata by address, so test both orders.
+    for program_first in [true, false] {
+        for refund_programdata in [false, true] {
+            let program_id = (1..=u8::MAX)
+                .map(|i| Address::new_from_array([i; 32]))
+                .find(|id| (*id < get_program_data_address(id)) == program_first)
+                .unwrap();
+            let authority_kp = Keypair::new();
+            let authority = authority_kp.pubkey();
+            let mut svm = LiteSVM::new();
+            svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
+            svm.add_program(program_id, &read_counter_program())
+                .unwrap();
+            let programdata_address =
+                set_program_upgrade_authority(&mut svm, program_id, authority);
+            let current_slot = svm.get_sysvar::<Clock>().slot;
+            svm.warp_to_slot(current_slot + 1);
+
+            let mut ixs = vec![close_program_ix(programdata_address, authority, program_id)];
+            if refund_programdata {
+                ixs.push(transfer(
+                    &authority,
+                    &programdata_address,
+                    LAMPORTS_PER_SOL / 100,
+                ));
+            }
+            send(&mut svm, &authority_kp, &ixs).unwrap();
+
+            let invoke = Instruction::new_with_bytes(program_id, &[], vec![]);
+            assert_eq!(
+                send(&mut svm, &authority_kp, &[invoke]),
+                Err(TransactionError::InstructionError(
+                    0,
+                    InstructionError::UnsupportedProgramId
+                )),
+                "program_first={program_first} refund_programdata={refund_programdata}"
+            );
+        }
+    }
+}
+
+#[test_log::test]
+fn programdata_not_owned_by_loader_closes_program() {
+    let payer = Keypair::new();
+    let program_id = Address::new_unique();
+    let mut svm = LiteSVM::new();
+    svm.airdrop(&payer.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    svm.add_program(program_id, &read_counter_program())
+        .unwrap();
+    let programdata_address = get_program_data_address(&program_id);
+    let mut programdata = svm.get_account(&programdata_address).unwrap();
+    programdata.owner = solana_sdk_ids::system_program::id();
+    svm.set_account(programdata_address, programdata).unwrap();
+    // Set the program again to reload it, because a programdata write does not reload it.
+    let program = svm.get_account(&program_id).unwrap();
+    svm.set_account(program_id, program).unwrap();
+
+    let invoke = Instruction::new_with_bytes(program_id, &[], vec![]);
+    assert_eq!(
+        send(&mut svm, &payer, &[invoke]),
+        Err(TransactionError::InstructionError(
+            0,
+            InstructionError::UnsupportedProgramId
+        ))
+    );
+}
+
 #[test_log::test]
 fn close_upgradeable_program_keeps_vm_usable() {
     let authority_kp = Keypair::new();
@@ -117,25 +217,8 @@ fn close_upgradeable_program_keeps_vm_usable() {
 
     // verify we can close the program
     {
-        let close_ix = Instruction::new_with_bytes(
-            bpf_loader_upgradeable::id(),
-            &UpgradeableLoaderInstruction::serialize(&UpgradeableLoaderInstruction::Close {
-                tombstone: false,
-            })
-            .unwrap(),
-            vec![
-                AccountMeta::new(programdata_address, false),
-                AccountMeta::new(authority, false),
-                AccountMeta::new_readonly(authority, true),
-                AccountMeta::new(program_id, false),
-            ],
-        );
-        let close_tx = Transaction::new(
-            &[&authority_kp],
-            Message::new_with_blockhash(&[close_ix], Some(&authority), &svm.latest_blockhash()),
-            svm.latest_blockhash(),
-        );
-        svm.send_transaction(close_tx).unwrap();
+        let close_ix = close_program_ix(programdata_address, authority, program_id);
+        send(&mut svm, &authority_kp, &[close_ix]).unwrap();
 
         assert!(svm.get_account(&programdata_address).is_none());
     }
