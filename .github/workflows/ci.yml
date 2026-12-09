@@ -59,3 +59,23 @@ jobs:
 
       - name: Run cargo clippy
         run: cargo clippy --all-targets -- -D warnings
+
+  audit:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          tool: cargo-audit
+
+      - name: Audit workspace dependencies
+        run: cargo audit
+
+      - name: Audit test program dependencies
+        run: cargo audit -f crates/litesvm/test_programs/Cargo.lock

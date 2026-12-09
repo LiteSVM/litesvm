@@ -5,6 +5,7 @@
 ### Fixed
 
 - Fail with `ProgramAccountNotFound` instead of `InvalidProgramForExecution` when a transaction calls a program that does not exist, matching Agave ([#477](https://github.com/LiteSVM/litesvm/pull/477)).
+- Upgrade `@solana/kit` to `^8.6.0` (resolving the `ws` high-severity advisory) and refresh vulnerable transitive development dependencies.
 
 ## [1.6.3] - 2026-12-01
 
