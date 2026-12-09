@@ -1,3 +1,5 @@
+name: CI
+
 on:
   push:
     branches:
@@ -5,67 +7,84 @@ on:
   pull_request:
     branches:
       - master
+  workflow_dispatch:
 
-name: CI
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     name: Test Suite
     runs-on: ubuntu-latest
+    env:
+      AGAVE_VERSION: v4.3.2
+      RUST_BACKTRACE: 1
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v6
-      - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: actions/checkout@v7
 
-      - name: Rustup install
+      - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install Agave CLI
-        run: |
-          sh -c "$(curl -sSfL https://release.anza.xyz/v4.3.2/install)"
-          echo "$HOME/.local/share/solana/install/active_release/bin" >> $GITHUB_PATH
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
 
-      - name: Build test programs
-        run: cd crates/litesvm/test_programs && cargo build-sbf
+      - name: Cache compiled test programs
+        id: test-programs-cache
+        uses: actions/cache@v6
+        with:
+          path: crates/litesvm/test_programs/target/deploy
+          key: test-programs-${{ env.AGAVE_VERSION }}-${{ hashFiles('crates/litesvm/test_programs/**', '!crates/litesvm/test_programs/target/**') }}
+
+      - name: Install Agave CLI and build test programs
+        if: steps.test-programs-cache.outputs.cache-hit != 'true'
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/${AGAVE_VERSION}/install)"
+          export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
+          cd crates/litesvm/test_programs && cargo build-sbf
 
       - name: Run tests
         run: cargo test --features precompiles
-        env:
-          RUST_BACKTRACE: 1
 
       - name: Run SPL tests
-        run: cd crates/token && cargo test --features token-2022
-        env:
-          RUST_BACKTRACE: 1
+        run: cargo test -p litesvm-token --features token-2022
 
   lints:
     name: Lints
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
-      - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Rustup install nightly
+      - name: Install Rust nightly (rustfmt)
         uses: dtolnay/rust-toolchain@nightly
         with:
-          components: clippy, rustfmt
+          components: rustfmt
 
       - name: Run cargo fmt
         run: cargo +nightly fmt --all -- --check
 
+      - name: Install Rust stable (clippy)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
       - name: Run cargo clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
   audit:
     name: Security Audit
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
@@ -79,3 +98,32 @@ jobs:
 
       - name: Audit test program dependencies
         run: cargo audit -f crates/litesvm/test_programs/Cargo.lock
+
+  node:
+    name: Node Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/node-litesvm
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: crates/node-litesvm/yarn.lock
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Lint JS/TS
+        run: yarn lint:js
+
+      - name: Audit production dependencies
+        run: yarn npm audit --recursive --environment production
+
+      - name: Build VitePress docs
+        run: yarn predocs && yarn docs:build

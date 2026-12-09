@@ -2,7 +2,10 @@ name: node-docs
 
 on:
   push:
-    branches: [master]
+    branches:
+      - master
+    paths:
+      - crates/node-litesvm/**
   workflow_dispatch:
 
 permissions:
@@ -17,36 +20,42 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/node-litesvm
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - name: Checkout sources
+        uses: actions/checkout@v7
+
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: yarn
           cache-dependency-path: crates/node-litesvm/yarn.lock
+
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
+
       - name: Install dependencies
-        working-directory: crates/node-litesvm
-        run: yarn install
+        run: yarn install --immutable
+
       - name: Build with VitePress
-        working-directory: crates/node-litesvm
         run: yarn predocs && yarn docs:build
+
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: crates/node-litesvm/docs/.vitepress/dist
 
   deploy:
+    name: Deploy
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     needs: build
     runs-on: ubuntu-latest
-    name: Deploy
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
