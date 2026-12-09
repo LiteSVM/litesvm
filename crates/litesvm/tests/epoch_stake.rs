@@ -119,6 +119,29 @@ fn set_epoch_stakes_sums_with_overflow_check() {
 }
 
 #[test_log::test]
+fn set_epoch_stakes_repeated_vote_keeps_last_stake() {
+    let mut svm = LiteSVM::new();
+    let vote_a = Address::new_unique();
+    let vote_b = Address::new_unique();
+
+    svm.set_epoch_stakes(vec![(vote_a, 100), (vote_b, 50), (vote_a, 200)])
+        .unwrap();
+    assert_eq!(svm.epoch_stake(&vote_a), 200);
+    assert_eq!(svm.epoch_total_stake(), 250);
+
+    // A later zero removes the vote, like set_epoch_stake(vote, 0).
+    svm.set_epoch_stakes(vec![(vote_a, 100), (vote_b, 50), (vote_a, 0)])
+        .unwrap();
+    assert_eq!(svm.epoch_stake(&vote_a), 0);
+    assert_eq!(svm.epoch_total_stake(), 50);
+
+    // Only the stakes that are kept count towards overflow.
+    svm.set_epoch_stakes(vec![(vote_a, u64::MAX), (vote_a, 1), (vote_b, 1)])
+        .unwrap();
+    assert_eq!(svm.epoch_total_stake(), 2);
+}
+
+#[test_log::test]
 fn clone_preserves_epoch_stakes() {
     let mut svm = LiteSVM::new();
     let vote = Address::new_unique();
