@@ -289,11 +289,8 @@ impl AccountsDb {
         &mut self,
         mut accounts: Vec<(Address, AccountSharedData)>,
     ) -> Result<(), LiteSVMError> {
-        // need to add programdata accounts first if there are any
-        itertools::partition(&mut accounts, |x| {
-            x.1.owner() == &bpf_loader_upgradeable::id()
-                && x.1.data().first().is_some_and(|byte| *byte == 3)
-        });
+        // Write programs last, so they load from the post-transaction programdata.
+        itertools::partition(&mut accounts, |x| !x.1.executable());
         for (address, acc) in accounts {
             self.add_account(address, acc)?;
         }
@@ -325,7 +322,7 @@ impl AccountsDb {
     }
 
     /// The ELF bytes of `program_account`, or `None` for a loader-v3 program
-    /// whose programdata account doesn't exist.
+    /// whose programdata account is missing, is not owned by loader-v3, or is not `ProgramData`.
     fn program_elf_bytes<'a>(
         &'a self,
         program_account: &'a AccountSharedData,
@@ -344,7 +341,18 @@ impl AccountsDb {
                 );
                 return Err(InstructionError::InvalidAccountData);
             };
-            let Some(programdata_account) = self.get_account_ref(&programdata_address) else {
+            // Agave makes a closed tombstone in the same cases:
+            // https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/program_loader.rs#L56-L81
+            let Some(programdata_account) =
+                self.get_account_ref(&programdata_address)
+                    .filter(|account| {
+                        bpf_loader_upgradeable::check_id(account.owner())
+                            && matches!(
+                                UpgradeableLoaderState::deserialize_from(account.data()),
+                                Ok(UpgradeableLoaderState::ProgramData { .. })
+                            )
+                    })
+            else {
                 return Ok(None);
             };
             (
@@ -433,7 +441,7 @@ impl AccountsDb {
             .get_account_ref(program_key)
             .ok_or(InstructionError::MissingAccount)?;
         self.program_elf_bytes(program_account)?.ok_or_else(|| {
-            error!("Program data account of {program_key} not found");
+            error!("Program data account of {program_key} is missing or invalid");
             InstructionError::MissingAccount
         })
     }
