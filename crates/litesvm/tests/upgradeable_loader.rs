@@ -86,10 +86,7 @@ fn close_program_ix(
 ) -> Instruction {
     Instruction::new_with_bytes(
         bpf_loader_upgradeable::id(),
-        &UpgradeableLoaderInstruction::serialize(&UpgradeableLoaderInstruction::Close {
-            tombstone: false,
-        })
-        .unwrap(),
+        &UpgradeableLoaderInstruction::serialize(&UpgradeableLoaderInstruction::Close).unwrap(),
         vec![
             AccountMeta::new(programdata_address, false),
             AccountMeta::new(authority, false),

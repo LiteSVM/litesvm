@@ -260,6 +260,7 @@ fn convert_instruction_error(e: InstructionErrorOriginal) -> InstructionError {
         InstructionErrorOriginal::BailOut => {
             InstructionError::A(InstructionErrorFieldless::BailOut)
         }
+        other => unreachable!("unhandled InstructionError variant: {other:?}"),
     }
 }
 
@@ -498,5 +499,6 @@ pub(crate) fn convert_transaction_error(w: TransactionErrorOriginal) -> Transact
         TransactionErrorOriginal::BailOut => {
             TransactionError::A(TransactionErrorFieldless::BailOut)
         }
+        other => unreachable!("unhandled TransactionError variant: {other:?}"),
     }
 }
