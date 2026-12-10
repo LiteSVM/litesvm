@@ -57,9 +57,78 @@ wire!(FeeStructureWire => FeeStructure {
     compute_fee_bins: Vec<FeeBin>,
 });
 
-// Compute-budget layout of Solana 4.3, also written by persistence version 1
-// (LiteSVM v0.15.2).
+// Compute-budget layout of Solana 4.5 (persistence version 5).
 wire!(ComputeBudgetWire => ComputeBudget {
+    compute_unit_limit: u64,
+    log_64_units: u64,
+    create_program_address_units: u64,
+    invoke_units: u64,
+    max_instruction_stack_depth: usize,
+    max_instruction_trace_length: usize,
+    sha256_base_cost: u64,
+    sha256_byte_cost: u64,
+    sha256_max_slices: u64,
+    max_call_depth: usize,
+    stack_frame_size: usize,
+    log_pubkey_units: u64,
+    cpi_bytes_per_unit: u64,
+    sysvar_base_cost: u64,
+    secp256k1_recover_cost: u64,
+    syscall_base_cost: u64,
+    curve25519_edwards_validate_point_cost: u64,
+    curve25519_edwards_add_cost: u64,
+    curve25519_edwards_subtract_cost: u64,
+    curve25519_edwards_multiply_cost: u64,
+    curve25519_edwards_msm_base_cost: u64,
+    curve25519_edwards_msm_incremental_cost: u64,
+    curve25519_ristretto_validate_point_cost: u64,
+    curve25519_ristretto_add_cost: u64,
+    curve25519_ristretto_subtract_cost: u64,
+    curve25519_ristretto_multiply_cost: u64,
+    curve25519_ristretto_msm_base_cost: u64,
+    curve25519_ristretto_msm_incremental_cost: u64,
+    heap_size: u32,
+    heap_cost: u64,
+    mem_op_base_cost: u64,
+    alt_bn128_g1_addition_cost: u64,
+    alt_bn128_g2_addition_cost: u64,
+    alt_bn128_g1_multiplication_cost: u64,
+    alt_bn128_g2_multiplication_cost: u64,
+    alt_bn128_pairing_one_pair_cost_first: u64,
+    alt_bn128_pairing_one_pair_cost_other: u64,
+    big_modular_exponentiation_base_cost: u64,
+    big_modular_exponentiation_cost_divisor: u64,
+    poseidon_cost_coefficient_a: u64,
+    poseidon_cost_coefficient_c: u64,
+    get_remaining_compute_units_cost: u64,
+    alt_bn128_g1_compress: u64,
+    alt_bn128_g1_decompress: u64,
+    alt_bn128_g2_compress: u64,
+    alt_bn128_g2_decompress: u64,
+    bls12_381_g1_add_cost: u64,
+    bls12_381_g2_add_cost: u64,
+    bls12_381_g1_subtract_cost: u64,
+    bls12_381_g2_subtract_cost: u64,
+    bls12_381_g1_multiply_cost: u64,
+    bls12_381_g2_multiply_cost: u64,
+    bls12_381_g1_decompress_cost: u64,
+    bls12_381_g2_decompress_cost: u64,
+    bls12_381_g1_validate_cost: u64,
+    bls12_381_g2_validate_cost: u64,
+    bls12_381_one_pair_cost: u64,
+    bls12_381_additional_pair_cost: u64,
+    secp256r1_add_cost: u64,
+    secp256r1_subtract_cost: u64,
+    secp256r1_multiply_cost: u64,
+    secp256r1_msm_base_cost: u64,
+    secp256r1_msm_incremental_cost: u64,
+    secp256r1_validate_cost: u64,
+    secp256r1_decompress_cost: u64,
+});
+
+// Compute-budget layout of Solana 4.3, written by persistence versions 1 and 4,
+// which lacked the secp256r1 curve-op fields (filled with defaults).
+wire!(ComputeBudgetV4Wire => ComputeBudget [..ComputeBudget::new_with_defaults(false)] {
     compute_unit_limit: u64,
     log_64_units: u64,
     create_program_address_units: u64,
@@ -298,9 +367,9 @@ impl From<AccountEntryWire> for (Address, AccountSharedData) {
     }
 }
 
-/// LiteSVM state; `B` is the compute-budget wire layout. Version 1 and the
-/// current version share [`ComputeBudgetWire`], versions 2 and 3 use
-/// [`ComputeBudgetV2Wire`].
+/// LiteSVM state; `B` is the compute-budget wire layout. Version 5 uses
+/// [`ComputeBudgetWire`], versions 1 and 4 use [`ComputeBudgetV4Wire`], and
+/// versions 2 and 3 use [`ComputeBudgetV2Wire`].
 #[derive(SchemaWrite, SchemaRead)]
 pub(crate) struct LiteSvmState<B = ComputeBudgetWire> {
     pub accounts: Vec<AccountEntryWire>,

@@ -1905,6 +1905,7 @@ dependencies = [
  "solana-account",
  "solana-address 2.9.1",
  "solana-clock",
+ "solana-instruction 4.0.0",
  "solana-keypair",
  "solana-message",
  "solana-signer",
@@ -1946,6 +1947,7 @@ dependencies = [
  "solana-epoch-schedule",
  "solana-hash",
  "solana-instruction 4.0.0",
+ "solana-instruction-error 3.1.0",
  "solana-last-restart-slot",
  "solana-message",
  "solana-rent",
@@ -3435,6 +3437,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "55add16a1c8f8953379a2b91ff3e94ee7096feac787ca33fad0292c6ca86dbe5"
 dependencies = [
  "log",
+ "serde",
+ "serde_derive",
  "wincode",
 ]
 
@@ -3675,6 +3679,8 @@ version = "3.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d274410b6399c0d03442849a768e12f434dbe8909c4e19c26c9846fdf6d14eda"
 dependencies = [
+ "serde",
+ "serde_derive",
  "solana-fee-calculator",
  "solana-hash",
  "solana-pubkey 4.4.0",

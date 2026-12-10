@@ -10,8 +10,9 @@ use {
         LiteSVM,
     },
     solana_address::address,
+    solana_instruction::{AccountMeta, Instruction},
     solana_keypair::Keypair,
-    solana_message::{AccountMeta, Instruction, Message},
+    solana_message::Message,
     solana_signer::Signer,
     solana_transaction::Transaction,
     std::{

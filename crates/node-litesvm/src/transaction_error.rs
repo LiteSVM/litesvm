@@ -2,7 +2,7 @@ use {
     crate::to_string_js,
     core::fmt,
     napi::bindgen_prelude::{Either3, Either5},
-    solana_instruction::error::InstructionError as InstructionErrorOriginal,
+    solana_instruction_error::InstructionError as InstructionErrorOriginal,
     solana_transaction_error::TransactionError as TransactionErrorOriginal,
 };
 
@@ -78,6 +78,7 @@ pub enum InstructionErrorFieldless {
     MaxInstructionTraceLengthExceeded,
     BuiltinProgramsMustConsumeComputeUnits,
     BorshIoError,
+    BailOut,
 }
 
 to_string_js!(InstructionErrorFieldless);
@@ -258,6 +259,9 @@ fn convert_instruction_error(e: InstructionErrorOriginal) -> InstructionError {
         InstructionErrorOriginal::BuiltinProgramsMustConsumeComputeUnits => {
             InstructionError::A(InstructionErrorFieldless::BuiltinProgramsMustConsumeComputeUnits)
         }
+        InstructionErrorOriginal::BailOut => {
+            InstructionError::A(InstructionErrorFieldless::BailOut)
+        }
     }
 }
 
@@ -299,6 +303,7 @@ pub enum TransactionErrorFieldless {
     UnbalancedTransaction,
     ProgramCacheHitMaxLimit,
     CommitCancelled,
+    BailOut,
 }
 
 to_string_js!(TransactionErrorFieldless);
@@ -493,6 +498,9 @@ pub(crate) fn convert_transaction_error(w: TransactionErrorOriginal) -> Transact
         }
         TransactionErrorOriginal::CommitCancelled => {
             TransactionError::A(TransactionErrorFieldless::CommitCancelled)
+        }
+        TransactionErrorOriginal::BailOut => {
+            TransactionError::A(TransactionErrorFieldless::BailOut)
         }
     }
 }

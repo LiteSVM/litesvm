@@ -2,8 +2,9 @@ use {
     agave_feature_set::FeatureSet,
     litesvm::LiteSVM,
     solana_address::address,
+    solana_instruction::Instruction,
     solana_keypair::Keypair,
-    solana_message::{Instruction, Message},
+    solana_message::Message,
     solana_native_token::LAMPORTS_PER_SOL,
     solana_program_runtime::{
         invoke_context::InvokeContext,
