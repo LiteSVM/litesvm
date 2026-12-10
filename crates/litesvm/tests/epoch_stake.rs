@@ -1,8 +1,9 @@
 use {
     litesvm::{error::LiteSVMError, LiteSVM},
     solana_address::Address,
+    solana_instruction::Instruction,
     solana_keypair::Keypair,
-    solana_message::{Instruction, Message},
+    solana_message::Message,
     solana_signer::Signer,
     solana_svm_callback::InvokeContextCallback,
     solana_transaction::Transaction,

@@ -6,8 +6,8 @@ use {
     litesvm::LiteSVM,
     std::{marker::PhantomData, path::Path},
     types::{
-        AccountEntryWire, ComputeBudgetV2Wire, FeatureSetSnapshot, LiteSvmSnapshot, LiteSvmState,
-        TxResult,
+        AccountEntryWire, ComputeBudgetV2Wire, ComputeBudgetV4Wire, FeatureSetSnapshot,
+        LiteSvmSnapshot, LiteSvmState, TxResult,
     },
     wincode::{Deserialize, Serialize},
 };
@@ -15,7 +15,8 @@ use {
 const V1_STATE_VERSION: u8 = 1;
 const V2_STATE_VERSION: u8 = 2;
 const V3_STATE_VERSION: u8 = 3;
-const STATE_VERSION: u8 = 4;
+const V4_STATE_VERSION: u8 = 4;
+const STATE_VERSION: u8 = 5;
 
 fn extract_state(svm: &LiteSVM) -> LiteSvmState {
     LiteSvmState {
@@ -107,12 +108,17 @@ fn restore_from_snapshot(snapshot: LiteSvmSnapshot) -> Result<LiteSVM, Persisten
 
 fn deserialize_snapshot(version: u8, bytes: &[u8]) -> Result<LiteSvmSnapshot, PersistenceError> {
     match version {
-        V1_STATE_VERSION => Ok(LiteSvmState::deserialize(bytes)?.into()),
+        V1_STATE_VERSION => Ok(LiteSvmState::<ComputeBudgetV4Wire>::deserialize(bytes)?
+            .with_layout()
+            .into()),
         V2_STATE_VERSION => Ok(LiteSvmState::<ComputeBudgetV2Wire>::deserialize(bytes)?
             .with_layout()
             .into()),
         V3_STATE_VERSION => {
             Ok(LiteSvmSnapshot::<ComputeBudgetV2Wire>::deserialize(bytes)?.with_layout())
+        }
+        V4_STATE_VERSION => {
+            Ok(LiteSvmSnapshot::<ComputeBudgetV4Wire>::deserialize(bytes)?.with_layout())
         }
         STATE_VERSION => Ok(LiteSvmSnapshot::deserialize(bytes)?),
         version => Err(PersistenceError::UnsupportedVersion(version)),
@@ -161,6 +167,7 @@ mod tests {
         ComputeBudget {
             compute_unit_limit: 123,
             big_modular_exponentiation_base_cost: 7,
+            secp256r1_add_cost: 9,
             ..ComputeBudget::new_with_defaults(false)
         }
     }
@@ -199,16 +206,31 @@ mod tests {
     }
 
     #[test]
-    fn modexp_costs_round_trip() {
+    fn version_four_snapshot_is_still_loadable() {
+        let mut svm = LiteSVM::new().with_compute_budget(custom_budget());
+        svm.set_epoch_stake(solana_address::Address::new_unique(), 456)
+            .unwrap();
+
+        let snapshot = extract_snapshot(&svm).with_layout::<ComputeBudgetV4Wire>();
+        let restored = from_bytes(&serialize(V4_STATE_VERSION, &snapshot)).unwrap();
+        assert_eq!(restored.epoch_total_stake(), 456);
+        let budget = restored.get_compute_budget().unwrap();
+        assert_eq!(budget.compute_unit_limit, 123);
+        assert_eq!(budget.big_modular_exponentiation_base_cost, 7);
+        // Version 4 predates the secp256r1 curve-op costs: they come back as defaults.
+        assert_eq!(
+            budget.secp256r1_add_cost,
+            ComputeBudget::new_with_defaults(false).secp256r1_add_cost
+        );
+    }
+
+    #[test]
+    fn modexp_and_secp256r1_costs_round_trip() {
         let svm = LiteSVM::new().with_compute_budget(custom_budget());
         let restored = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
-        assert_eq!(
-            restored
-                .get_compute_budget()
-                .unwrap()
-                .big_modular_exponentiation_base_cost,
-            7
-        );
+        let budget = restored.get_compute_budget().unwrap();
+        assert_eq!(budget.big_modular_exponentiation_base_cost, 7);
+        assert_eq!(budget.secp256r1_add_cost, 9);
     }
 
     #[test]
