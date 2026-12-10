@@ -101,6 +101,10 @@ solana-sysvar-id.workspace = true
 solana-transaction = { workspace = true, features = ["verify"] }
 solana-transaction-context.workspace = true
 solana-transaction-error.workspace = true
+# `solana-vote-program 4.5.0` calls `AccountSharedData::new_data_with_space` on
+# `VoteStateVersions`, which resolves to the inherent bincode method whenever
+# `solana-account/bincode` is unified in the graph and requires `serde`.
+solana-vote-interface = { workspace = true, features = ["serde"] }
 thiserror.workspace = true
 sha2 = { workspace = true, optional = true }
 hex = { workspace = true, optional = true }
