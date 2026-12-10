@@ -21,6 +21,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          workspace_version="$(awk '
+            /^\[workspace\.package\]/ { in_section=1; next }
+            /^\[/ { in_section=0 }
+            in_section && /^version[[:space:]]*=/ {
+              gsub(/^version[[:space:]]*=[[:space:]]*"|".*$/, "")
+              print
+              exit
+            }
+          ' Cargo.toml)"
+          if [[ "$version" != "$workspace_version" ]]; then
+            echo "Tag version ($version) does not match Cargo.toml workspace version ($workspace_version)" >&2
+            exit 1
+          fi
           notes="$(awk -v ver="$version" '
             index($0, "## [" ver "]") == 1 { found=1; next }
             found && /^## \[/ { exit }

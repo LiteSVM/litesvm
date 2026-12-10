@@ -2,12 +2,18 @@
 
 ## [Unreleased]
 
+## [0.18.4] - 2026-12-10
+
+### Changed
+
+- Update the bundled mainnet feature set to match Solana mainnet-beta as of 2026-12-09, activating `direct_account_pointers_in_program_input`, `enable_sha512_syscall`, and `set_lamports_per_byte_to_2575` (lowering default mainnet rent from 5080 to 2575 lamports per byte and raising the default slot to `479520000`; tests with hard-coded rent amounts should use `minimum_balance_for_rent_exemption`) ([#475](https://github.com/LiteSVM/litesvm/pull/475), [#478](https://github.com/LiteSVM/litesvm/pull/478), [#481](https://github.com/LiteSVM/litesvm/pull/481)).
+
 ### Fixed
 
-- Fail with `ProgramAccountNotFound` when a transaction calls a program account that does not exist, as Agave does. It used to fail with `InvalidProgramForExecution`, the error for an account that exists but is not a program ([#477](https://github.com/LiteSVM/litesvm/pull/477)).
-- Resolve actionable Rust dependency advisories by updating `serde_json` to 1.0.157, updating `solana-secp256k1-program` to 3.1.1 and relaxing `solana-signature` to accept 3.6.x (removing vulnerable `crypto-bigint` 0.5.5), replacing yanked `pin-project-lite` 0.2.17, and lowering the workspace `serde` requirement off yanked 1.0.229.
+- Fail with `ProgramAccountNotFound` when a transaction calls a program account that does not exist, as Agave does. It used to fail with `InvalidProgramForExecution`, the error for an account that exists but is not an executable program with a valid loader ([#477](https://github.com/LiteSVM/litesvm/pull/477)).
+- Resolve actionable Rust dependency advisories by updating `serde_json` to 1.0.157, updating `solana-secp256k1-program` to 3.1.1 and relaxing `solana-signature` to accept 3.6.x (removing vulnerable `crypto-bigint` 0.5.5), replacing yanked `pin-project-lite` 0.2.17, and lowering the workspace `serde` requirement off yanked 1.0.229 ([#479](https://github.com/LiteSVM/litesvm/pull/479)).
 - Make `set_epoch_stakes` keep the last stake of a vote account listed more than once, and remove it on a stake of `0`, as `set_epoch_stake` does. A repeated vote account used to be counted once per entry in the total stake but only once in its own stake, so `sol_get_epoch_stake` returned a total larger than the sum of the vote stakes ([#476](https://github.com/LiteSVM/litesvm/pull/476)).
-- Fail calls to a closed loader-v3 program with `UnsupportedProgramId`, as Agave does. The program used to keep running when its address sorted before its programdata address, and `send_transaction` panicked when the programdata address sorted first and the closing transaction also refunded the programdata account. `set_account` on a program and snapshot restore also load the program as closed when its programdata is not owned by loader-v3 or is not `ProgramData` ([#482](https://github.com/LiteSVM/litesvm/pull/482)).
+- Fail calls to a closed loader-v3 program with `InstructionError::UnsupportedProgramId`, as Agave does. The program used to keep running when its address sorted before its programdata address, and `send_transaction` panicked when the programdata address sorted first and the closing transaction also refunded the programdata account. `set_account` on a program and snapshot restore also load the program as closed when its programdata is not owned by loader-v3 or is not `ProgramData` ([#482](https://github.com/LiteSVM/litesvm/pull/482)).
 
 ## [0.18.3] - 2026-12-01
 
@@ -412,7 +418,8 @@
 
 - Initial release.
 
-[Unreleased]: https://github.com/LiteSVM/litesvm/compare/v0.18.3...HEAD
+[Unreleased]: https://github.com/LiteSVM/litesvm/compare/v0.18.4...HEAD
+[0.18.4]: https://github.com/LiteSVM/litesvm/compare/v0.18.3...v0.18.4
 [0.18.3]: https://github.com/LiteSVM/litesvm/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/LiteSVM/litesvm/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/LiteSVM/litesvm/compare/v0.18.0...v0.18.1

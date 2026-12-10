@@ -2,10 +2,18 @@
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-10
+
+### Changed
+
+- Upgrade the Rust backend to LiteSVM 0.18.4, including the updated mainnet feature set as of 2026-12-09 (lowering default mainnet rent from 5080 to 2575 lamports per byte and raising the default slot to `479520000`; tests with hard-coded rent amounts should use `getRent().minimumBalance(...)`) ([#475](https://github.com/LiteSVM/litesvm/pull/475), [#478](https://github.com/LiteSVM/litesvm/pull/478), [#481](https://github.com/LiteSVM/litesvm/pull/481)).
+- Align `engines.node` to `>= 20.18.0` (matching `@solana/kit`) and regenerate the N-API JS/TS bindings with `@napi-rs/cli` 3.11.1.
+
 ### Fixed
 
 - Fail with `ProgramAccountNotFound` instead of `InvalidProgramForExecution` when a transaction calls a program that does not exist, matching Agave ([#477](https://github.com/LiteSVM/litesvm/pull/477)).
-- Upgrade `@solana/kit` to `^8.6.0` (resolving the `ws` high-severity advisory) and refresh vulnerable transitive development dependencies.
+- Upgrade `@solana/kit` to `^8.6.0` (resolving the `ws` high-severity advisory by moving `ws` from `8.21.0` to `8.23.1`) and refresh vulnerable transitive development dependencies ([#479](https://github.com/LiteSVM/litesvm/pull/479)).
+- Fail calls to a closed loader-v3 program with `InstructionErrorFieldless.UnsupportedProgramId` instead of continuing to execute or panicking, and treat programs whose programdata account is missing, not owned by loader-v3, or not `ProgramData` as closed in `setAccount` and snapshot restore ([#482](https://github.com/LiteSVM/litesvm/pull/482)).
 
 ## [1.6.3] - 2026-12-01
 
