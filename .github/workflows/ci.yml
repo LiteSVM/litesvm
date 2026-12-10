@@ -21,7 +21,7 @@ jobs:
     name: Test Suite
     runs-on: ubuntu-latest
     env:
-      AGAVE_VERSION: v4.5.0
+      AGAVE_VERSION: v4.4.2
       RUST_BACKTRACE: 1
     steps:
       - name: Checkout sources

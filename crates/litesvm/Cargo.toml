@@ -75,7 +75,9 @@ solana-loader-v4-interface.workspace = true
 solana-message.workspace = true
 solana-native-token.workspace = true
 solana-nonce.workspace = true
-solana-nonce-account.workspace = true
+# `solana-nonce-account 5.0.0` compiles `create_account` via inherent `AccountSharedData::new_data_with_space`
+# whenever `solana-account/bincode` is unified in the graph, which requires `solana-nonce/serde` (`bincode`).
+solana-nonce-account = { workspace = true, features = ["bincode", "wincode"] }
 solana-precompile-error.workspace = true
 solana-program-error.workspace = true
 solana-program-runtime.workspace = true
