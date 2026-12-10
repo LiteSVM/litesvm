@@ -29,6 +29,15 @@ jobs:
           cache: yarn
           cache-dependency-path: crates/node-litesvm/yarn.lock
 
+      - name: Verify tag matches package version
+        run: |
+          tag_version="${GITHUB_REF_NAME#node-v}"
+          pkg_version="$(node -p "require('./package.json').version")"
+          if [[ "$tag_version" != "$pkg_version" ]]; then
+            echo "Tag version ($tag_version) does not match package.json version ($pkg_version)" >&2
+            exit 1
+          fi
+
       - name: Upgrade npm for trusted publishing
         run: npm install -g npm@latest
 
@@ -53,6 +62,7 @@ jobs:
 
       - name: Publish
         run: |
+          tag_version="${GITHUB_REF_NAME#node-v}"
           TAG=latest
-          [[ "$GITHUB_REF_NAME" == *-rc.* ]] && TAG=next
+          [[ "$tag_version" == *-* ]] && TAG=next
           npm publish --access public --tag "$TAG"
