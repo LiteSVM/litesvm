@@ -378,9 +378,9 @@ export declare class Rent {
    * Rental rate in lamports/byte-year.
    *
    * Note: since SIMD-0194 the underlying sysvar stores lamports/byte with
-   * the exemption threshold folded in (threshold 1.0, 6960 per byte before the
-   * SIMD-0437 reductions and 5080 with the mainnet feature set), so on current
-   * clusters this returns more than the historical 3480 value.
+   * the exemption threshold folded in (threshold 1.0, 6960 per byte before
+   * the SIMD-0437 reductions), rather than the historical 3480 value with
+   * threshold 2.0.
    */
   get lamportsPerByteYear(): bigint
   set lamportsPerByteYear(val: bigint)

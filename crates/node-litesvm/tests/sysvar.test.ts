@@ -6,7 +6,12 @@ test("sysvar", () => {
 	const svm = new LiteSVM();
 	const rentBefore = svm.getRent();
 	assert.strictEqual(rentBefore.burnPercent, 50);
-	assert.strictEqual(rentBefore.minimumBalance(123n), 1275080n);
+	assert.strictEqual(rentBefore.exemptionThreshold, 1);
+	assert.strictEqual(
+		rentBefore.minimumBalance(123n),
+		251n * rentBefore.lamportsPerByteYear,
+	);
+	assert.strictEqual(new Rent(2575n, 1, 50).minimumBalance(123n), 646325n);
 	const newRent = new Rent(
 		rentBefore.lamportsPerByteYear,
 		rentBefore.exemptionThreshold,
