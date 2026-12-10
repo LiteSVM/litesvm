@@ -26,6 +26,7 @@ register-tracing = [
     "dep:hex",
     "dep:sha2",
     "dep:nom",
+    "dep:solana-sbpf",
 ]
 
 [dependencies]
@@ -83,6 +84,7 @@ solana-program-error.workspace = true
 solana-program-runtime.workspace = true
 solana-rent.workspace = true
 solana-runtime-transaction = { workspace = true, features = ["agave-unstable-api"] }
+solana-sbpf = { workspace = true, optional = true, features = ["tracer"] }
 solana-sdk-ids.workspace = true
 solana-sha256-hasher.workspace = true
 solana-signature.workspace = true
