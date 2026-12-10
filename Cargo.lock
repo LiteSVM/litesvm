@@ -1868,6 +1868,7 @@ dependencies = [
  "solana-program-runtime",
  "solana-rent",
  "solana-runtime-transaction",
+ "solana-sbpf",
  "solana-sdk-ids",
  "solana-secp256k1-program",
  "solana-sha256-hasher",
