@@ -16,7 +16,9 @@ impl TransactionHistory {
 
     pub fn set_capacity(&mut self, new_cap: usize) {
         if new_cap <= self.capacity {
-            self.entries.truncate(new_cap);
+            // Entries are ordered oldest first, so keep the newest ones.
+            let excess = self.entries.len().saturating_sub(new_cap);
+            self.entries.drain(..excess);
             self.entries.shrink_to_fit();
         }
         self.capacity = new_cap;
