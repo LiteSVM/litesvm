@@ -19,10 +19,10 @@
 
 ### 🔧 Installation
 
-LiteSVM requires Rust 1.99.1 or later.
+LiteSVM requires Rust 1.97.1 or later.
 
 ```sh
-cargo add --dev litesvm@0.18 solana-address@2.9 solana-keypair@4 solana-message@6 solana-signer@4 solana-system-interface@3 solana-transaction@6
+cargo add --dev litesvm@0.18 solana-address@2.7 solana-keypair@3 solana-message@4 solana-signer@3 solana-system-interface@3 solana-transaction@4
 ```
 
 The example below imports these Solana crates directly. Use the same major versions as `litesvm`: the latest `solana-keypair`, for example, requires a `solana-address` that `litesvm` 0.18 does not accept, and Cargo fails to resolve the dependencies.

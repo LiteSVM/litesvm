@@ -21,6 +21,7 @@ jobs:
     name: Test Suite
     runs-on: ubuntu-latest
     env:
+      # v4.5.0 has no CLI installer assets published on release.anza.xyz yet.
       AGAVE_VERSION: v4.4.2
       RUST_BACKTRACE: 1
     steps:
@@ -49,6 +50,9 @@ jobs:
 
       - name: Run tests
         run: cargo test --features precompiles
+
+      - name: Run register tracing tests
+        run: cargo test -p litesvm --features register-tracing --test counter_test
 
       - name: Run SPL tests
         run: cargo test -p litesvm-token --features token-2022

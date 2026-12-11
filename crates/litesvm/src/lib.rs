@@ -267,12 +267,14 @@ by `txsig` and `program_id` with the `==`, `!=`, `||`, and `&&` operators.
 For example: `SBF_TRACE_FILTER="txsig == A && (program_id == B || program_id == C)"`.
 
 Once enabled register tracing can't be changed afterwards because in nature
-it's baked into the program executables at load time. Yet a user may want a
-more fine-grained control over when register tracing data should be
-collected - for example, only for a specific instruction. Such control could
-be achieved by resetting the invocation callback to
-`EmptyInvocationInspectCallback` and later by restoring it to
-`DefaultRegisterTracingCallback`.
+it's baked into the program executables at load time. Note that starting with
+`solana-sbpf` 0.27 (Agave 4.5), enabling the `register-tracing` Cargo feature
+activates `solana-sbpf/tracer` at compile time, so every executed SBPF
+instruction records a register trace entry regardless of the runtime
+`enable_register_tracing` flag. Only enable the `register-tracing` Cargo
+feature when you want tracing. For fine-grained control over which traces are
+persisted, reset the invocation callback to `EmptyInvocationInspectCallback`
+and restore `DefaultRegisterTracingCallback` as needed.
 
 ## Other features
 
@@ -392,7 +394,7 @@ use {
     solana_sysvar::Sysvar,
     solana_sysvar_id::SysvarId,
     solana_transaction::{
-        sanitized::{MessageHash, SanitizedTransaction, MAX_TX_ACCOUNT_LOCKS},
+        sanitized::{MessageHash, SanitizedTransaction},
         versioned::VersionedTransaction,
     },
     solana_transaction_context::{
@@ -547,12 +549,14 @@ impl LiteSVM {
     #[cfg(feature = "register-tracing")]
     /// Create a test environment with debugging features.
     ///
-    /// This constructor allows enabling low-level VM debugging capabilities,
-    /// such as register tracing, which are baked into program executables at
-    /// load time and cannot be changed afterwards.
+    /// Note that enabling the `register-tracing` Cargo feature turns on
+    /// `solana-sbpf/tracer` at compile time, so VM register traces are recorded
+    /// on every executed SBPF instruction even when `enable_register_tracing`
+    /// is `false`. The boolean controls symbol/section labels and whether the
+    /// default trace callback inspects and writes the collected traces.
     ///
     /// When `enable_register_tracing` is `true`:
-    /// - Programs are loaded with register tracing support
+    /// - Programs are loaded with symbol and section labels
     /// - A default [`DefaultRegisterTracingCallback`] is installed
     /// - Trace data is written to `SBF_TRACE_DIR` (or `target/sbf/trace` by
     ///   default)
@@ -1234,6 +1238,23 @@ impl LiteSVM {
         )
     }
 
+    fn transaction_account_lock_limit(&self, message: &SanitizedMessage) -> usize {
+        const DEFAULT_TX_ACCOUNT_LOCKS: usize = 64;
+        const V1_TX_ACCOUNT_LOCKS: usize = 96;
+        match message {
+            SanitizedMessage::V1(_)
+                if self
+                    .feature_set
+                    .is_active(&agave_feature_set::increase_tx_v1_account_lock_limit::ID) =>
+            {
+                V1_TX_ACCOUNT_LOCKS
+            }
+            SanitizedMessage::Legacy(_) | SanitizedMessage::V0(_) | SanitizedMessage::V1(_) => {
+                DEFAULT_TX_ACCOUNT_LOCKS
+            }
+        }
+    }
+
     fn sanitize_transaction(
         &self,
         tx: VersionedTransaction,
@@ -1247,7 +1268,10 @@ impl LiteSVM {
             &self.reserved_account_keys.active,
         )
         .inspect_err(|_| log::error!("Transaction sanitization failed"))?;
-        SanitizedTransaction::validate_account_locks(tx.message(), MAX_TX_ACCOUNT_LOCKS)?;
+        SanitizedTransaction::validate_account_locks(
+            tx.message(),
+            self.transaction_account_lock_limit(tx.message()),
+        )?;
         if verify {
             tx.verify()?;
         }
@@ -2045,9 +2069,10 @@ fn programdata_address(account: &AccountSharedData) -> Option<Address> {
 
 /// Returns the durable nonce account address if `message` is a valid durable
 /// nonce transaction whose nonce account remains writable after write-lock
-/// demotion, matching Agave's `validate_transaction_nonce`.
+/// demotion, matching Agave's consensus/replay path (`check_transactions_before_execution`
+/// + `validate_transaction_nonce`).
 fn durable_nonce_address(message: &SanitizedMessage) -> Option<&Address> {
-    let nonce_address = SVMStaticMessage::get_durable_nonce(message, true)?;
+    let nonce_address = SVMStaticMessage::get_durable_nonce(message, false)?;
     let is_writable = message
         .account_keys()
         .iter()

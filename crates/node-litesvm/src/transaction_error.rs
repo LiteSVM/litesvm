@@ -506,3 +506,9 @@ pub(crate) fn convert_transaction_error(w: TransactionErrorOriginal) -> Transact
         other => unreachable!("unhandled TransactionError variant: {other:?}"),
     }
 }
+
+// Both upstream error enums are `#[non_exhaustive]`; assert their variant counts at
+// compile time so a new upstream variant fails the build instead of hitting the
+// `unreachable!` fallback across the N-API boundary at runtime.
+const _: () = assert!(InstructionErrorOriginal::VARIANTS.len() == 55);
+const _: () = assert!(TransactionErrorOriginal::VARIANTS.len() == 40);
