@@ -81,6 +81,30 @@ fn setting_capacity_after_partial_use_keeps_the_configured_limit() {
 }
 
 #[test]
+fn reducing_capacity_keeps_the_latest_transactions() {
+    let (mut svm, payer, recipient) = fixture(32);
+    let mut signatures = Vec::new();
+    for amount in 1..=5 {
+        let tx = transaction(&svm, &payer, &recipient, amount);
+        signatures.push(svm.send_transaction(tx).unwrap().signature);
+    }
+    svm = svm.with_transaction_history(2);
+    for signature in &signatures[..3] {
+        assert!(svm.get_transaction(signature).is_none());
+    }
+    for signature in &signatures[3..] {
+        assert!(svm.get_transaction(signature).is_some());
+    }
+    let tx = transaction(&svm, &payer, &recipient, 5);
+    let balance = svm.get_balance(&payer.pubkey());
+    assert_eq!(
+        svm.send_transaction(tx).unwrap_err().err,
+        TransactionError::AlreadyProcessed
+    );
+    assert_eq!(svm.get_balance(&payer.pubkey()), balance);
+}
+
+#[test]
 fn history_can_be_disabled_and_reenabled_with_capacity_one() {
     let (mut svm, payer, recipient) = fixture(32);
     let tx = transaction(&svm, &payer, &recipient, 1);

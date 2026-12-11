@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the most recent transactions when `with_transaction_history` lowers the history capacity. It used to keep the oldest ones, so a transaction just sent could be sent again instead of failing with `AlreadyProcessed` ([#485](https://github.com/LiteSVM/litesvm/pull/485)).
+
 ## [0.18.4] - 2026-12-10
 
 ### Changed
