@@ -6,7 +6,7 @@ use {
         MAX_COMPUTE_UNIT_LIMIT, MAX_LOADED_ACCOUNTS_DATA_SIZE_BYTES,
     },
     solana_hash::Hash,
-    solana_instruction::Instruction,
+    solana_instruction::{AccountMeta, Instruction},
     solana_keypair::Keypair,
     solana_message::{
         compiled_instruction::CompiledInstruction,
@@ -25,38 +25,46 @@ use {
 const DEFAULT_LOCK_LIMIT: usize = 64;
 const V1_INCREASED_LOCK_LIMIT: usize = 96;
 
+/// Builds a single transfer instruction referencing exactly `total_accounts`
+/// unique account keys (`payer` + `system_program` + 1 recipient + trailing
+/// readonly accounts), keeping instruction count at 1 (well below the
+/// 64-instruction trace limit).
+fn transfer_ix_with_accounts(payer_pk: &Address, total_accounts: usize) -> Instruction {
+    let mut ix = transfer(payer_pk, &Address::new_unique(), 1_000_000);
+    ix.accounts.extend(
+        (0..total_accounts - 3).map(|_| AccountMeta::new_readonly(Address::new_unique(), false)),
+    );
+    ix
+}
+
 /// Builds a legacy transfer transaction with exactly `total_accounts` unique
-/// account keys (`payer` + `system_program` + `total_accounts - 2` recipients).
+/// account keys.
 fn legacy_tx_with_accounts(
     payer_kp: &Keypair,
     blockhash: Hash,
     total_accounts: usize,
 ) -> Transaction {
     let payer_pk = payer_kp.pubkey();
-    let instructions: Vec<Instruction> = (0..total_accounts - 2)
-        .map(|_| transfer(&payer_pk, &Address::new_unique(), 1_000_000))
-        .collect();
-    let message = Message::new(&instructions, Some(&payer_pk));
+    let ix = transfer_ix_with_accounts(&payer_pk, total_accounts);
+    let message = Message::new(&[ix], Some(&payer_pk));
     assert_eq!(message.account_keys.len(), total_accounts);
     Transaction::new(&[payer_kp], message, blockhash)
 }
 
 /// Builds a v1 transfer transaction with exactly `total_accounts` unique
-/// account keys (`payer` + `system_program` + `total_accounts - 2` recipients).
+/// account keys.
 fn v1_tx_with_accounts(
     payer_kp: &Keypair,
     blockhash: Hash,
     total_accounts: usize,
 ) -> VersionedTransaction {
     let payer_pk = payer_kp.pubkey();
-    let instructions: Vec<Instruction> = (0..total_accounts - 2)
-        .map(|_| transfer(&payer_pk, &Address::new_unique(), 1_000_000))
-        .collect();
+    let ix = transfer_ix_with_accounts(&payer_pk, total_accounts);
     let config = TransactionConfig::empty()
         .with_compute_unit_limit(MAX_COMPUTE_UNIT_LIMIT)
         .with_loaded_accounts_data_size_limit(MAX_LOADED_ACCOUNTS_DATA_SIZE_BYTES.get());
     let message =
-        v1::Message::try_compile_with_config(&payer_pk, &instructions, blockhash, config).unwrap();
+        v1::Message::try_compile_with_config(&payer_pk, &[ix], blockhash, config).unwrap();
     assert_eq!(message.account_keys.len(), total_accounts);
     VersionedTransaction::try_new(VersionedMessage::V1(message), &[payer_kp]).unwrap()
 }
