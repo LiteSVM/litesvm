@@ -19,7 +19,7 @@
 
 ### 🔧 Installation
 
-LiteSVM requires Rust 1.97.1 or later.
+LiteSVM 0.18.4 requires Rust 1.97.1 or later.
 
 ```sh
 cargo add --dev litesvm@0.18 solana-address@2.7 solana-keypair@3 solana-message@4 solana-signer@3 solana-system-interface@3 solana-transaction@4
@@ -134,6 +134,8 @@ See the [anchor-litesvm testing guide](https://solana.com/docs/tools/litesvm/add
 - Node.js wrapper: [`litesvm` on npm](https://www.npmjs.com/package/litesvm) — see [`crates/node-litesvm`](crates/node-litesvm) for its README and tutorial
 
 ### 🛠️ Developing litesvm
+
+Building this branch requires Rust 1.99.1 or later.
 
 #### Run the tests
 

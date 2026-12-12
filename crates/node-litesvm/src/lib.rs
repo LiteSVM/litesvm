@@ -132,7 +132,8 @@ impl LiteSvm {
         if std::env::var_os("SBF_TRACE_DIR").is_some() {
             static WARNING: std::sync::Once = std::sync::Once::new();
             WARNING.call_once(|| {
-                eprintln!("LiteSVM: SBF_TRACE_DIR ignored. Rebuild the Node addon with `yarn build --features register-tracing` to enable tracing.");
+                use std::io::Write;
+                let _ = writeln!(std::io::stderr(), "LiteSVM: SBF_TRACE_DIR ignored. Rebuild the Node addon with `yarn build` to enable tracing.");
             });
         }
         let mut this = Self(inner, 0);

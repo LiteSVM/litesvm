@@ -86,6 +86,14 @@ jobs:
       - name: Check LiteSVM with all features
         run: cargo check --locked -p litesvm --lib --all-features
 
+      - name: Reject solana-instruction 3.5.0 without the v4 type re-exports
+        run: |
+          if output=$(cargo update --offline --dry-run -p solana-instruction@3 --precise 3.5.0 2>&1); then
+            echo "Downstream builds could resolve incompatible Instruction types"
+            exit 1
+          fi
+          grep -F 'solana-instruction = "^3.5.1"' <<< "$output"
+
   audit:
     name: Security Audit
     runs-on: ubuntu-latest
@@ -135,9 +143,9 @@ jobs:
       - name: Build VitePress docs
         run: yarn predocs && yarn docs:build
 
-      - name: Smoke test Node register tracing
+      - name: Smoke test default Node register tracing
         run: |
-          yarn napi build --platform --output-dir litesvm --features register-tracing --dts internal.d.ts --js internal.js
+          yarn napi build --platform --output-dir litesvm --dts internal.d.ts --js internal.js
           export SBF_TRACE_DIR="$(mktemp -d)"
           node -r ts-node/register -r tsconfig-paths/register --test tests/counter.test.ts
           test -s "$(find "$SBF_TRACE_DIR" -name '*.regs' -print -quit)"

@@ -82,19 +82,24 @@ yarn add litesvm
 
 ## Register tracing
 
-The published npm binaries warn and ignore `SBF_TRACE_DIR`. For coverage tools
-such as `sbpf-coverage`, build from source with Rust and Yarn installed:
+The npm binaries include register tracing by default. To write traces for
+coverage tools such as `sbpf-coverage`, set `SBF_TRACE_DIR` before running tests:
+
+```sh
+SBF_TRACE_DIR="$PWD/traces" yarn test
+```
+
+SBPF 0.27 records every instruction in memory even when `SBF_TRACE_DIR` is
+unset. To avoid that overhead, build the addon from source with Rust and Yarn:
 
 ```sh
 cd crates/node-litesvm
 yarn install --immutable
-yarn build --features register-tracing
-SBF_TRACE_DIR="$PWD/traces" yarn test
+yarn build --no-default-features
 ```
 
-Use the locally built addon in your tests instead of the npm binary. Tracing
-builds record every SBPF instruction in memory even when `SBF_TRACE_DIR` is
-unset. Run `yarn build` to return to the default build.
+Use the locally built addon instead of the npm binary. This build warns once
+if `SBF_TRACE_DIR` is set. Run `yarn build` to restore tracing.
 
 ## Contributing
 

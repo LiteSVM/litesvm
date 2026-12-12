@@ -752,6 +752,10 @@ impl LiteSVM {
 
     #[cfg_attr(feature = "nodejs-internal", qualifiers(pub))]
     fn set_builtins(&mut self) {
+        self.register_builtins(false);
+    }
+
+    fn register_builtins(&mut self, preserve_existing_accounts: bool) {
         for builtin in BUILTINS.iter().filter(|builtin| {
             builtin
                 .enable_feature_id
@@ -761,6 +765,11 @@ impl LiteSVM {
             self.accounts
                 .programs_cache
                 .replenish(builtin.program_id, Arc::new(loaded_program));
+            if preserve_existing_accounts
+                && self.accounts.get_account_ref(&builtin.program_id).is_some()
+            {
+                continue;
+            }
             let mut account = AccountSharedData::new_with_data(
                 1,
                 builtin.name.as_bytes().to_vec(),
@@ -2019,7 +2028,7 @@ impl LiteSVM {
     #[cfg(feature = "persistence-internal")]
     pub fn rebuild_caches(&mut self) -> Result<(), LiteSVMError> {
         self.reserved_account_keys = Self::reserved_account_keys_for_feature_set(&self.feature_set);
-        self.set_builtins();
+        self.register_builtins(true);
         self.accounts.rebuild_sysvar_cache();
         self.accounts.load_all_existing_programs()?;
         Ok(())
