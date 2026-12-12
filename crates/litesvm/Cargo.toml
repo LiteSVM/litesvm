@@ -18,7 +18,12 @@ invocation-inspect-callback = []
 nodejs-internal = ["dep:qualifier_attr"]
 hashbrown = ["dep:hashbrown"]
 sbpf-debugger = ["register-tracing", "solana-program-runtime/sbpf-debugger"]
-serde = ["dep:serde", "solana-transaction-error/serde", "solana-message/serde"]
+serde = [
+    "dep:serde",
+    "solana-transaction-context/serde",
+    "solana-transaction-error/serde",
+    "solana-message/serde",
+]
 persistence-internal = []
 precompiles = ["dep:agave-precompiles"]
 register-tracing = [

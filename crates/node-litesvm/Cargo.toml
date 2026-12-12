@@ -8,7 +8,7 @@ license = "MIT"
 
 [features]
 default = []
-sbpf-debugger = ["litesvm/sbpf-debugger"]
+sbpf-debugger = ["litesvm/sbpf-debugger", "register-tracing"]
 register-tracing = ["litesvm/register-tracing"]
 
 [lib]

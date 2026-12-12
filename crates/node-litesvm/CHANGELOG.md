@@ -5,7 +5,10 @@
 ### Changed
 
 - Upgrade the Rust backend to Agave 4.5.0, adding `InstructionErrorFieldless.BailOut` and `TransactionErrorFieldless.BailOut` ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
-- Remove `register-tracing` from `litesvm-node`'s default Cargo features because `solana-sbpf` 0.27 moved register tracing to a compile-time `tracer` feature with per-instruction overhead even when `SBF_TRACE_DIR` is unset ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
+
+### Breaking
+
+- Published binaries no longer write traces when `SBF_TRACE_DIR` is set. For coverage, [build the addon with register tracing](README.md#register-tracing). SBPF 0.27 records every instruction in tracing builds even when the variable is unset ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
 
 ## [1.6.4] - 2026-12-10
 

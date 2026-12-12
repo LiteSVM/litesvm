@@ -128,6 +128,13 @@ impl ObjectFinalize for LiteSvm {
 #[napi]
 impl LiteSvm {
     fn build(env: &Env, inner: LiteSVMOriginal, extra_bytes: i64) -> Self {
+        #[cfg(not(feature = "register-tracing"))]
+        if std::env::var_os("SBF_TRACE_DIR").is_some() {
+            static WARNING: std::sync::Once = std::sync::Once::new();
+            WARNING.call_once(|| {
+                eprintln!("LiteSVM: SBF_TRACE_DIR ignored. Rebuild the Node addon with `yarn build --features register-tracing` to enable tracing.");
+            });
+        }
         let mut this = Self(inner, 0);
         this.charge(env, EXTERNAL_MEMORY_HINT_BYTES + extra_bytes);
         this

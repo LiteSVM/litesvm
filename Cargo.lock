@@ -1980,6 +1980,7 @@ dependencies = [
  "solana-native-token",
  "solana-signature",
  "solana-signer",
+ "solana-slot-hashes",
  "solana-system-interface",
  "solana-transaction",
  "solana-transaction-context",
@@ -4392,6 +4393,7 @@ version = "4.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "defba26794a1781ccd14b8cf7f9b8b4412a16c90c9b055d3e85855f3ceb2d703"
 dependencies = [
+ "serde",
  "solana-account",
  "solana-instruction 4.0.0",
  "solana-instruction-error 3.1.0",

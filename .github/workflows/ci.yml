@@ -83,6 +83,9 @@ jobs:
       - name: Run cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Check LiteSVM with all features
+        run: cargo check --locked -p litesvm --lib --all-features
+
   audit:
     name: Security Audit
     runs-on: ubuntu-latest
@@ -131,3 +134,10 @@ jobs:
 
       - name: Build VitePress docs
         run: yarn predocs && yarn docs:build
+
+      - name: Smoke test Node register tracing
+        run: |
+          yarn napi build --platform --output-dir litesvm --features register-tracing --dts internal.d.ts --js internal.js
+          export SBF_TRACE_DIR="$(mktemp -d)"
+          node -r ts-node/register -r tsconfig-paths/register --test tests/counter.test.ts
+          test -s "$(find "$SBF_TRACE_DIR" -name '*.regs' -print -quit)"
