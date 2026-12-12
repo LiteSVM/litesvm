@@ -249,6 +249,32 @@ fn v1_snapshot_from_v0_15_2_is_loadable() {
 }
 
 #[test]
+fn v4_snapshot_from_v0_18_4_is_loadable() {
+    let restored = from_bytes(include_bytes!("fixtures/v4_snapshot_v0_18_4.bin")).unwrap();
+    let system_program = restored.get_account(&Address::default()).unwrap();
+    assert_eq!(system_program.rent_epoch, 0);
+    let budget = restored.get_compute_budget().unwrap();
+    assert_eq!(budget.compute_unit_limit, 123_456);
+    assert_eq!(budget.big_modular_exponentiation_base_cost, 777);
+    assert_eq!(restored.get_sysvar::<Clock>().slot, 479_520_003);
+    let hashes = restored.get_sysvar::<solana_slot_hashes::SlotHashes>();
+    assert_eq!(hashes.slot_hashes()[0].slot, 479_520_002);
+    let signature =
+        "4NMCs8niirxYEV7K3zGwAYuREtW3kjqL1Mf7zNJPtvC3R7i1gjaDLM9USVLHWSS3ErcVn7mnLBmsU4BWgfjyGvLu"
+            .parse()
+            .unwrap();
+    let failure = restored
+        .get_transaction(&signature)
+        .unwrap()
+        .as_ref()
+        .unwrap_err();
+    assert!(matches!(
+        failure.err,
+        solana_transaction_error::TransactionError::InstructionError(0, _)
+    ));
+}
+
+#[test]
 fn version_check() {
     let result = from_bytes(&[255, 0, 0, 0]); // invalid version
     assert!(matches!(

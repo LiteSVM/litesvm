@@ -3,7 +3,8 @@ use {
     solana_account::Account,
     solana_address::{address, Address},
     solana_clock::Clock,
-    solana_instruction::{account_meta::AccountMeta, error::InstructionError, Instruction},
+    solana_instruction::{account_meta::AccountMeta, Instruction},
+    solana_instruction_error::InstructionError,
     solana_keypair::Keypair,
     solana_loader_v3_interface::{
         get_program_data_address, instruction::UpgradeableLoaderInstruction,
@@ -85,10 +86,7 @@ fn close_program_ix(
 ) -> Instruction {
     Instruction::new_with_bytes(
         bpf_loader_upgradeable::id(),
-        &UpgradeableLoaderInstruction::serialize(&UpgradeableLoaderInstruction::Close {
-            tombstone: false,
-        })
-        .unwrap(),
+        &UpgradeableLoaderInstruction::serialize(&UpgradeableLoaderInstruction::Close).unwrap(),
         vec![
             AccountMeta::new(programdata_address, false),
             AccountMeta::new(authority, false),

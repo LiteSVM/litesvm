@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade the Rust backend to Agave 4.5.0, adding `InstructionErrorFieldless.BailOut` and `TransactionErrorFieldless.BailOut` ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
+- Published binaries still support `SBF_TRACE_DIR`. SBPF 0.27 now records every instruction in memory even when the variable is unset. To avoid this overhead, [build without register tracing](README.md#register-tracing) ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
+
 ## [1.6.4] - 2026-12-10
 
 ### Changed

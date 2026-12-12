@@ -2,9 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Upgrade Agave crates to `~4.5.0` and matching Solana / SPL SDK crates (`solana-account` 5.4, `solana-address` 2.9, `solana-instruction` 4, `solana-keypair` 4, `solana-message` 6, `solana-signer` 4, `solana-slot-hashes` 4, `solana-transaction` 6, `solana-loader-v3-interface` 9, `spl-token-2022-interface` 4), raising MSRV to Rust 1.99.1 ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
+- Enforce Agave 4.5.0 transaction account-lock limits: 64 for legacy and v0 transactions, and 64 or 96 for v1 transactions depending on `increase_tx_v1_account_lock_limit` ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
+- Enable `solana-sbpf/tracer` behind the opt-in `register-tracing` feature (in `solana-sbpf` 0.27, register tracing moved from a runtime config flag to a compile-time feature and records every executed SBPF instruction when enabled) ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
+- Bump `litesvm-persistence` snapshot format to version 5 for the 7 new `secp256r1_*` `ComputeBudget` fields while keeping V1–V4 snapshots loadable ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
+- Freshly created builtin, sysvar, and program accounts now have `rent_epoch` initialized to `u64::MAX` via `solana-account` 5.4 ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
+
 ### Fixed
 
 - Keep the most recent transactions when `with_transaction_history` lowers the history capacity. It used to keep the oldest ones, so a transaction just sent could be sent again instead of failing with `AlreadyProcessed` ([#485](https://github.com/LiteSVM/litesvm/pull/485)).
+- Remove `RUSTSEC-2022-0093` and `RUSTSEC-2024-0344` from `.cargo/audit.toml`, resolved upstream by `agave-precompiles` 4.5.0 moving off `ed25519-dalek` 1.0.1 ([#486](https://github.com/LiteSVM/litesvm/pull/486)).
 
 ## [0.18.4] - 2026-12-10
 

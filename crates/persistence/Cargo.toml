@@ -31,6 +31,7 @@ solana-native-token.workspace = true
 solana-message.workspace = true
 solana-transaction = { workspace = true, features = ["verify"] }
 solana-clock.workspace = true
+solana-slot-hashes.workspace = true
 tempfile.workspace = true
 
 [lints]
