@@ -2,6 +2,10 @@ use {
     agave_feature_set::{increase_tx_v1_account_lock_limit, FeatureSet},
     litesvm::LiteSVM,
     solana_address::Address,
+    solana_address_lookup_table_interface::instruction::{
+        create_lookup_table, extend_lookup_table,
+    },
+    solana_clock::Clock,
     solana_compute_budget::compute_budget_limits::{
         MAX_COMPUTE_UNIT_LIMIT, MAX_LOADED_ACCOUNTS_DATA_SIZE_BYTES,
     },
@@ -10,8 +14,9 @@ use {
     solana_keypair::Keypair,
     solana_message::{
         compiled_instruction::CompiledInstruction,
+        v0,
         v1::{self, TransactionConfig},
-        Message, MessageHeader, VersionedMessage,
+        AddressLookupTableAccount, Message, MessageHeader, VersionedMessage,
     },
     solana_sdk_ids::system_program,
     solana_signature::Signature,
@@ -174,6 +179,56 @@ fn test_too_many_account_locks_without_sigverify() {
         TransactionError::TooManyAccountLocks,
         "send_transaction with sigverify disabled must still enforce the account-lock limit"
     );
+}
+
+#[test]
+fn test_v0_lock_limit_counts_lookup_addresses() {
+    let mut features = FeatureSet::default();
+    features.activate(&increase_tx_v1_account_lock_limit::ID, 0);
+    let mut svm = LiteSVM::new().with_feature_set(features);
+    let payer = Keypair::new();
+    let key = payer.pubkey();
+    svm.airdrop(&key, 1_000_000_000).unwrap();
+    let slot = svm.get_sysvar::<Clock>().slot;
+    let (create, table_key) = create_lookup_table(key, key, slot);
+    let mut ix = transfer_ix_with_accounts(&key, DEFAULT_LOCK_LIMIT + 1);
+    let table = AddressLookupTableAccount {
+        key: table_key,
+        addresses: ix.accounts.iter().skip(2).map(|meta| meta.pubkey).collect(),
+    };
+    let extensions = table
+        .addresses
+        .chunks(20)
+        .map(|chunk| extend_lookup_table(table_key, key, Some(key), chunk.to_vec()));
+    for instruction in std::iter::once(create).chain(extensions) {
+        svm.send_transaction(Transaction::new_signed_with_payer(
+            &[instruction],
+            Some(&key),
+            &[&payer],
+            svm.latest_blockhash(),
+        ))
+        .unwrap();
+    }
+    svm.warp_to_slot(slot + 1);
+    let compile = |ix: Instruction, blockhash| {
+        let message =
+            v0::Message::try_compile(&key, &[ix], std::slice::from_ref(&table), blockhash).unwrap();
+        assert_eq!(message.account_keys.len(), 3);
+        VersionedTransaction::try_new(VersionedMessage::V0(message), &[&payer]).unwrap()
+    };
+    let over = compile(ix.clone(), svm.latest_blockhash());
+    assert_eq!(
+        svm.simulate_transaction(over.clone()).unwrap_err().err,
+        TransactionError::TooManyAccountLocks
+    );
+    assert_eq!(
+        svm.send_transaction(over).unwrap_err().err,
+        TransactionError::TooManyAccountLocks
+    );
+    ix.accounts.pop();
+    let at_limit = compile(ix, svm.latest_blockhash());
+    svm.simulate_transaction(at_limit.clone()).unwrap();
+    svm.send_transaction(at_limit).unwrap();
 }
 
 #[test]

@@ -80,6 +80,22 @@ the System Program and SPL Token.
 yarn add litesvm
 ```
 
+## Register tracing
+
+The published npm binaries warn and ignore `SBF_TRACE_DIR`. For coverage tools
+such as `sbpf-coverage`, build from source with Rust and Yarn installed:
+
+```sh
+cd crates/node-litesvm
+yarn install --immutable
+yarn build --features register-tracing
+SBF_TRACE_DIR="$PWD/traces" yarn test
+```
+
+Use the locally built addon in your tests instead of the npm binary. Tracing
+builds record every SBPF instruction in memory even when `SBF_TRACE_DIR` is
+unset. Run `yarn build` to return to the default build.
+
 ## Contributing
 
 Make sure you have Yarn and the Rust toolchain installed.
