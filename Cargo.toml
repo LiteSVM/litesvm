@@ -52,6 +52,7 @@ solana-fee-calculator = "~3.4.0"
 solana-fee-structure = "4.1.0"
 solana-hash = "~4.7.0"
 solana-instruction = "~4.0.0"
+solana-instruction-v3 = { package = "solana-instruction", version = "3.5.1" }
 solana-instruction-error = "~3.1.0"
 solana-instructions-sysvar = "5.0.0"
 solana-keypair = "4.0.0"

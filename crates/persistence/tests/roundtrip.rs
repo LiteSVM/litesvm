@@ -251,6 +251,8 @@ fn v1_snapshot_from_v0_15_2_is_loadable() {
 #[test]
 fn v4_snapshot_from_v0_18_4_is_loadable() {
     let restored = from_bytes(include_bytes!("fixtures/v4_snapshot_v0_18_4.bin")).unwrap();
+    let system_program = restored.get_account(&Address::default()).unwrap();
+    assert_eq!(system_program.rent_epoch, 0);
     let budget = restored.get_compute_budget().unwrap();
     assert_eq!(budget.compute_unit_limit, 123_456);
     assert_eq!(budget.big_modular_exponentiation_base_cost, 777);
