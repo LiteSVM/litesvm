@@ -286,7 +286,7 @@ Other things you can do with `litesvm` include:
 
 | Feature | Description |
 |---|---|
-| `precompiles` | Loads the standard precompiles (ed25519, secp256k1) alongside the builtins. Enables [`with_precompiles`](LiteSVM::with_precompiles). |
+| `precompiles` | Loads Ed25519, secp256k1 and secp256r1 (P-256) precompiles in [`LiteSVM::new`]. Use [`with_precompiles`](LiteSVM::with_precompiles) for custom setups. |
 | `invocation-inspect-callback` | Enables the [`InvocationInspectCallback`] trait and [`set_invocation_inspect_callback`](LiteSVM::set_invocation_inspect_callback), giving low-level access to the `InvokeContext` before and after each transaction. |
 | `register-tracing` | Enables BPF register-level tracing. Implies `invocation-inspect-callback`. See [`LiteSVM::new_debuggable`] and [`register_tracing::DefaultRegisterTracingCallback`]. |
 | `hashbrown` | Switches internal hash maps to `hashbrown`. |
