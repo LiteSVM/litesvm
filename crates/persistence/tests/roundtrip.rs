@@ -34,6 +34,38 @@ fn basic_account_round_trip() {
 }
 
 #[test]
+fn restore_preserves_native_builtin_metadata() {
+    let mut svm = LiteSVM::new();
+    let system_program = Address::default();
+    let mut builtin = svm.get_account(&system_program).unwrap();
+    builtin.lamports = LAMPORTS_PER_SOL;
+    builtin.rent_epoch = 42;
+    svm.set_account(system_program, builtin.clone()).unwrap();
+
+    let mut restored = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
+    assert_eq!(restored.get_account(&system_program).unwrap(), builtin);
+    restored
+        .airdrop(&Address::new_unique(), LAMPORTS_PER_SOL)
+        .unwrap();
+}
+
+#[test]
+fn restore_reinstalls_incompatible_builtin() {
+    let mut svm = LiteSVM::new();
+    let system_program = Address::default();
+    let builtin = svm.get_account(&system_program).unwrap();
+    let mut incompatible = builtin.clone();
+    incompatible.owner = system_program;
+    svm.set_account(system_program, incompatible).unwrap();
+
+    let mut restored = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
+    assert_eq!(restored.get_account(&system_program).unwrap(), builtin);
+    restored
+        .airdrop(&Address::new_unique(), LAMPORTS_PER_SOL)
+        .unwrap();
+}
+
+#[test]
 fn multiple_accounts_round_trip() {
     let mut svm = LiteSVM::new();
     let mut addresses = Vec::new();

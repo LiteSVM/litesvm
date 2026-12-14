@@ -766,7 +766,12 @@ impl LiteSVM {
                 .programs_cache
                 .replenish(builtin.program_id, Arc::new(loaded_program));
             if preserve_existing_accounts
-                && self.accounts.get_account_ref(&builtin.program_id).is_some()
+                && self
+                    .accounts
+                    .get_account_ref(&builtin.program_id)
+                    .is_some_and(|account| {
+                        account.executable() && native_loader::check_id(account.owner())
+                    })
             {
                 continue;
             }
@@ -1327,6 +1332,14 @@ impl LiteSVM {
             LoadedTransactionDataSize::with_max_size(tx_config.loaded_accounts_data_size_limit);
 
         let mut pre_rent_state_infos = Vec::with_capacity(account_keys.len());
+        let programdata_floor = if self
+            .feature_set
+            .is_active(&agave_feature_set::loaderv3_programdata_size_floor::ID)
+        {
+            TRANSACTION_ACCOUNT_BASE_SIZE + UpgradeableLoaderState::size_of_programdata_metadata()
+        } else {
+            0
+        };
         let mut counted_programdata = HashSet::new();
         let maybe_accounts = account_keys
             .iter()
@@ -1394,17 +1407,18 @@ impl LiteSVM {
                 loaded_tx_data_size.increase_calculated_data_size(loaded_size)?;
                 // A loader-v3 program also counts its programdata, once, unless the transaction
                 // loads that account itself:
-                // https://github.com/anza-xyz/agave/blob/v4.2.0/svm/src/account_loader.rs#L543-L563
                 if let Some(programdata_address) = programdata_address(&account).filter(|address| {
                     !account_keys.iter().any(|key| key == address)
-                        && !counted_programdata.contains(address)
+                        && counted_programdata.insert(*address)
                 }) {
-                    if let Some(programdata) = self.accounts.get_account_ref(&programdata_address) {
-                        counted_programdata.insert(programdata_address);
-                        loaded_tx_data_size.increase_calculated_data_size(
-                            TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(programdata.data().len()),
-                        )?;
-                    }
+                    let size = self.accounts.get_account_ref(&programdata_address).map_or(
+                        0,
+                        |programdata| {
+                            TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(programdata.data().len())
+                        },
+                    );
+                    loaded_tx_data_size
+                        .increase_calculated_data_size(size.max(programdata_floor))?;
                 }
                 Ok((*key, account))
             })
