@@ -10,9 +10,10 @@ use {
         compute_budget::ComputeBudget, compute_budget_limits::MAX_LOADED_ACCOUNTS_DATA_SIZE_BYTES,
     },
     solana_compute_budget_interface::ComputeBudgetInstruction,
-    solana_instruction::{error::InstructionError, AccountMeta},
+    solana_instruction::AccountMeta,
+    solana_instruction_error::InstructionError,
     solana_keypair::Keypair,
-    solana_loader_v3_interface::get_program_data_address,
+    solana_loader_v3_interface::{get_program_data_address, state::UpgradeableLoaderState},
     solana_message::{
         v0::Message as MessageV0, AddressLookupTableAccount, Message, VersionedMessage,
     },
@@ -415,7 +416,8 @@ fn test_loaded_accounts_data_size_counts_programdata() {
     };
     let unlisted = [program_id];
     let listed = [program_id, programdata_address];
-    let unlisted_limit = expected_loaded_data_size(&svm, &tx(&unlisted, 1)) + programdata_size;
+    let message_size = expected_loaded_data_size(&svm, &tx(&unlisted, 1));
+    let unlisted_limit = message_size + programdata_size;
     let listed_limit = expected_loaded_data_size(&svm, &tx(&listed, 1));
     let txs = [
         tx(&unlisted, unlisted_limit - 1),
@@ -423,6 +425,48 @@ fn test_loaded_accounts_data_size_counts_programdata() {
         tx(&listed, listed_limit - 1),
         tx(&listed, listed_limit),
     ];
+
+    let floor = TRANSACTION_ACCOUNT_BASE_SIZE
+        + UpgradeableLoaderState::size_of_programdata_metadata() as u32;
+    for enabled in [false, true] {
+        let mut features = LiteSVM::mainnet_feature_set();
+        let gate = agave_feature_set::loaderv3_programdata_size_floor::ID;
+        if enabled {
+            features.activate(&gate, 0);
+        } else {
+            features.deactivate(&gate);
+        }
+        let mut runtime = svm.clone().with_feature_set(features);
+        let mut short = svm.get_account(&programdata_address).unwrap();
+        short.data.truncate(1);
+        for (account, size) in [
+            (short, TRANSACTION_ACCOUNT_BASE_SIZE + 1),
+            (Account::default(), 0),
+        ] {
+            runtime.set_account(programdata_address, account).unwrap();
+            let assert_limit = |accounts: &[Address], limit: u32| {
+                assert_eq!(
+                    runtime
+                        .simulate_transaction(tx(accounts, limit))
+                        .unwrap()
+                        .meta
+                        .loaded_accounts_data_size,
+                    limit
+                );
+                assert_eq!(
+                    runtime
+                        .simulate_transaction(tx(accounts, limit - 1))
+                        .unwrap_err()
+                        .err,
+                    TransactionError::MaxLoadedAccountsDataSizeExceeded
+                );
+            };
+            assert_limit(&unlisted, message_size + if enabled { floor } else { size });
+            if size != 0 {
+                assert_limit(&listed, message_size + size);
+            }
+        }
+    }
 
     let results = txs.map(|tx| svm.send_transaction(tx).map(|_| ()).map_err(|e| e.err));
     let exceeded = Err(TransactionError::MaxLoadedAccountsDataSizeExceeded);

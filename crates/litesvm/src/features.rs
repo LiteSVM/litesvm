@@ -572,10 +572,6 @@ pub const MAINNET_ACTIVE_FEATURES: &[(Address, u64)] = &[
         328320000,
     ),
     (
-        agave_feature_set::enable_transaction_loading_failure_fees::ID,
-        327024000,
-    ),
-    (
         agave_feature_set::enable_sbpf_v1_deployment_and_execution::ID,
         349488000,
     ),

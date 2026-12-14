@@ -18,7 +18,12 @@ invocation-inspect-callback = []
 nodejs-internal = ["dep:qualifier_attr"]
 hashbrown = ["dep:hashbrown"]
 sbpf-debugger = ["register-tracing", "solana-program-runtime/sbpf-debugger"]
-serde = ["dep:serde", "solana-transaction-error/serde", "solana-message/serde"]
+serde = [
+    "dep:serde",
+    "solana-transaction-context/serde",
+    "solana-transaction-error/serde",
+    "solana-message/serde",
+]
 persistence-internal = []
 precompiles = ["dep:agave-precompiles"]
 register-tracing = [
@@ -26,6 +31,7 @@ register-tracing = [
     "dep:hex",
     "dep:sha2",
     "dep:nom",
+    "dep:solana-sbpf",
 ]
 
 [dependencies]
@@ -66,6 +72,7 @@ solana-feature-gate-interface = { workspace = true, features = ["bincode"] }
 solana-fee-structure.workspace = true
 solana-hash.workspace = true
 solana-instruction.workspace = true
+solana-instruction-v3.workspace = true
 solana-instruction-error = { workspace = true, features = ["num-traits"] }
 solana-instructions-sysvar.workspace = true
 solana-keypair.workspace = true
@@ -75,12 +82,15 @@ solana-loader-v4-interface.workspace = true
 solana-message.workspace = true
 solana-native-token.workspace = true
 solana-nonce.workspace = true
-solana-nonce-account.workspace = true
+# `solana-nonce-account 5.0.0` compiles `create_account` via inherent `AccountSharedData::new_data_with_space`
+# whenever `solana-account/bincode` is unified in the graph, which requires `solana-nonce/serde` (`bincode`).
+solana-nonce-account = { workspace = true, features = ["bincode", "wincode"] }
 solana-precompile-error.workspace = true
 solana-program-error.workspace = true
 solana-program-runtime.workspace = true
 solana-rent.workspace = true
 solana-runtime-transaction = { workspace = true, features = ["agave-unstable-api"] }
+solana-sbpf = { workspace = true, optional = true, features = ["tracer"] }
 solana-sdk-ids.workspace = true
 solana-sha256-hasher.workspace = true
 solana-signature.workspace = true
@@ -99,6 +109,10 @@ solana-sysvar-id.workspace = true
 solana-transaction = { workspace = true, features = ["verify"] }
 solana-transaction-context.workspace = true
 solana-transaction-error.workspace = true
+# `solana-vote-program 4.5.0` calls `AccountSharedData::new_data_with_space` on
+# `VoteStateVersions`, which resolves to the inherent bincode method whenever
+# `solana-account/bincode` is unified in the graph and requires `serde`.
+solana-vote-interface = { workspace = true, features = ["serde"] }
 thiserror.workspace = true
 sha2 = { workspace = true, optional = true }
 hex = { workspace = true, optional = true }

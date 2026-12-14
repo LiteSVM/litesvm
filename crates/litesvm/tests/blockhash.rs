@@ -83,6 +83,25 @@ fn test_durable_nonce() {
     let msg = Message::new_with_blockhash(&[advance_ix, transfer_ix], Some(&from), &nonce);
     let tx_using_nonce = Transaction::new(&[&from_keypair], msg, nonce);
     svm.expire_blockhash();
+    let invoke_nonce =
+        solana_instruction::Instruction::new_with_bytes(nonce_kp.pubkey(), &[], vec![]);
+    let demoted = Transaction::new_signed_with_payer(
+        &[
+            advance_nonce_account(&nonce_kp.pubkey(), &from),
+            invoke_nonce,
+        ],
+        Some(&from),
+        &[&from_keypair],
+        nonce,
+    );
+    assert_eq!(
+        svm.send_transaction(demoted).unwrap_err().err,
+        TransactionError::BlockhashNotFound
+    );
+    assert_eq!(
+        svm.get_account(&nonce_kp.pubkey()).unwrap(),
+        nonce_account_raw
+    );
     svm.send_transaction(tx_using_nonce).unwrap();
 
     // The nonce can advance only once per blockhash.

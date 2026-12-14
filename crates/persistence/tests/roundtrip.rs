@@ -34,6 +34,38 @@ fn basic_account_round_trip() {
 }
 
 #[test]
+fn restore_preserves_native_builtin_metadata() {
+    let mut svm = LiteSVM::new();
+    let system_program = Address::default();
+    let mut builtin = svm.get_account(&system_program).unwrap();
+    builtin.lamports = LAMPORTS_PER_SOL;
+    builtin.rent_epoch = 42;
+    svm.set_account(system_program, builtin.clone()).unwrap();
+
+    let mut restored = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
+    assert_eq!(restored.get_account(&system_program).unwrap(), builtin);
+    restored
+        .airdrop(&Address::new_unique(), LAMPORTS_PER_SOL)
+        .unwrap();
+}
+
+#[test]
+fn restore_reinstalls_incompatible_builtin() {
+    let mut svm = LiteSVM::new();
+    let system_program = Address::default();
+    let builtin = svm.get_account(&system_program).unwrap();
+    let mut incompatible = builtin.clone();
+    incompatible.owner = system_program;
+    svm.set_account(system_program, incompatible).unwrap();
+
+    let mut restored = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
+    assert_eq!(restored.get_account(&system_program).unwrap(), builtin);
+    restored
+        .airdrop(&Address::new_unique(), LAMPORTS_PER_SOL)
+        .unwrap();
+}
+
+#[test]
 fn multiple_accounts_round_trip() {
     let mut svm = LiteSVM::new();
     let mut addresses = Vec::new();
@@ -246,6 +278,32 @@ fn v1_snapshot_from_v0_15_2_is_loadable() {
     assert_eq!(compute_budget.poseidon_cost_coefficient_a, 789);
     assert!(restored.get_sigverify());
     assert_eq!(restored.get_log_bytes_limit(), Some(4_242));
+}
+
+#[test]
+fn v4_snapshot_from_v0_18_4_is_loadable() {
+    let restored = from_bytes(include_bytes!("fixtures/v4_snapshot_v0_18_4.bin")).unwrap();
+    let system_program = restored.get_account(&Address::default()).unwrap();
+    assert_eq!(system_program.rent_epoch, 0);
+    let budget = restored.get_compute_budget().unwrap();
+    assert_eq!(budget.compute_unit_limit, 123_456);
+    assert_eq!(budget.big_modular_exponentiation_base_cost, 777);
+    assert_eq!(restored.get_sysvar::<Clock>().slot, 479_520_003);
+    let hashes = restored.get_sysvar::<solana_slot_hashes::SlotHashes>();
+    assert_eq!(hashes.slot_hashes()[0].slot, 479_520_002);
+    let signature =
+        "4NMCs8niirxYEV7K3zGwAYuREtW3kjqL1Mf7zNJPtvC3R7i1gjaDLM9USVLHWSS3ErcVn7mnLBmsU4BWgfjyGvLu"
+            .parse()
+            .unwrap();
+    let failure = restored
+        .get_transaction(&signature)
+        .unwrap()
+        .as_ref()
+        .unwrap_err();
+    assert!(matches!(
+        failure.err,
+        solana_transaction_error::TransactionError::InstructionError(0, _)
+    ));
 }
 
 #[test]

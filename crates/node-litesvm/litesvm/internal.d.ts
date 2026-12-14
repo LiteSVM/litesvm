@@ -608,6 +608,7 @@ export declare const enum InstructionErrorFieldless {
   MaxInstructionTraceLengthExceeded = 50,
   BuiltinProgramsMustConsumeComputeUnits = 51,
   BorshIoError = 52,
+  BailOut = 53,
 }
 
 export interface SlotHashInput {
@@ -658,4 +659,5 @@ export declare const enum TransactionErrorFieldless {
   UnbalancedTransaction = 32,
   ProgramCacheHitMaxLimit = 33,
   CommitCancelled = 34,
+  BailOut = 35,
 }

@@ -11,8 +11,9 @@ use {
     solana_account::Account,
     solana_address::{address, Address},
     solana_clock::Clock,
+    solana_instruction::{AccountMeta, Instruction},
     solana_keypair::Keypair,
-    solana_message::{Instruction, Message},
+    solana_message::Message,
     solana_signer::Signer,
     solana_transaction::Transaction,
     std::path::PathBuf,
@@ -53,7 +54,7 @@ fn fixture_counter() {
         Message::new_with_blockhash(
             &[Instruction {
                 program_id,
-                accounts: vec![solana_message::AccountMeta::new(counter_address, false)],
+                accounts: vec![AccountMeta::new(counter_address, false)],
                 data: vec![0, 0],
             }],
             Some(&payer.pubkey()),

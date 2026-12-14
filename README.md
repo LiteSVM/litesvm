@@ -19,7 +19,7 @@
 
 ### 🔧 Installation
 
-LiteSVM requires Rust 1.97.1 or later.
+LiteSVM 0.18.4 requires Rust 1.97.1 or later.
 
 ```sh
 cargo add --dev litesvm@0.18 solana-address@2.7 solana-keypair@3 solana-message@4 solana-signer@3 solana-system-interface@3 solana-transaction@4
@@ -135,9 +135,11 @@ See the [anchor-litesvm testing guide](https://solana.com/docs/tools/litesvm/add
 
 ### 🛠️ Developing litesvm
 
+Building this branch requires Rust 1.99.1 or later.
+
 #### Run the tests
 
-Install [Agave CLI v4.3.2](https://github.com/anza-xyz/agave/releases/tag/v4.3.2), the version used in CI. The tests in this repo use some test programs you need to build first:
+Install [Agave CLI v4.4.2](https://github.com/anza-xyz/agave/releases/tag/v4.4.2), the version used in CI. The tests in this repo use some test programs you need to build first:
 
 ```cd crates/litesvm/test_programs && cargo build-sbf```
 
