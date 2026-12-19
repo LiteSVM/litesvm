@@ -461,6 +461,7 @@ pub struct LiteSVM {
     compute_budget: Option<ComputeBudget>,
     sigverify: bool,
     blockhash_check: bool,
+    transaction_size_check: bool,
     fee_structure: FeeStructure,
     log_bytes_limit: Option<usize>,
     custom_syscalls: Vec<(String, BuiltinFunctionRegisterer)>,
@@ -503,6 +504,7 @@ impl LiteSVM {
             compute_budget: None,
             sigverify: false,
             blockhash_check: false,
+            transaction_size_check: false,
             fee_structure: FeeStructure::default(),
             log_bytes_limit: Some(10_000),
             custom_syscalls: Vec::new(),
@@ -585,6 +587,15 @@ impl LiteSVM {
     #[cfg_attr(feature = "nodejs-internal", qualifiers(pub))]
     fn set_blockhash_check(&mut self, check: bool) {
         self.blockhash_check = check;
+    }
+
+    /// Enables the validator wire-size limits for submitted and simulated transactions.
+    ///
+    /// This check is disabled by default so tests can exercise transactions
+    /// that exceed the network limit.
+    pub fn with_transaction_size_check(mut self, check: bool) -> Self {
+        self.transaction_size_check = check;
+        self
     }
 
     /// Enables or disables the blockhash check.
@@ -1249,6 +1260,19 @@ impl LiteSVM {
         tx: VersionedTransaction,
         verify: bool,
     ) -> Result<SanitizedTransaction, TransactionError> {
+        if self.transaction_size_check {
+            // Match Agave's serialized size limits for each wire format.
+            let max_size = match &tx.message {
+                VersionedMessage::Legacy(_) | VersionedMessage::V0(_) => 1232,
+                VersionedMessage::V1(_) => 4096,
+            };
+            let size =
+                wincode::serialized_size(&tx).map_err(|_| TransactionError::SanitizeFailure)?;
+            if size > max_size {
+                return Err(TransactionError::SanitizeFailure);
+            }
+        }
+
         let tx = SanitizedTransaction::try_create(
             tx,
             MessageHash::Compute,
