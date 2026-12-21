@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Relax `solana-address` to accept versions below 2.11 (was below 2.9) and `solana-hash` to accept 4.7.x (was 4.6.x only), so LiteSVM can be used alongside crates that need `solana-address` 2.9 or `solana-hash` 4.7.
+
 ### Fixed
 
 - Keep the most recent transactions when `with_transaction_history` lowers the history capacity. It used to keep the oldest ones, so a transaction just sent could be sent again instead of failing with `AlreadyProcessed` ([#485](https://github.com/LiteSVM/litesvm/pull/485)).
