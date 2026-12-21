@@ -1,0 +1,135 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A queued run replaced by a newer one is safe to drop: release-please creates
+# any release still pending from an earlier merge on the next run.
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR and tags
+    runs-on: ubuntu-latest
+    outputs:
+      rust-release-created: ${{ steps.release.outputs.release_created }}
+      rust-version: ${{ steps.release.outputs.version }}
+      node-release-created: ${{ steps.release.outputs['crates--release_created'] }}
+      node-version: ${{ steps.release.outputs['crates--version'] }}
+    steps:
+      # Tags, releases and PRs created with GITHUB_TOKEN don't trigger other
+      # workflows, so CI would never run on the release PR.
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish-crates:
+    name: Publish crates
+    needs: release-please
+    if: needs.release-please.outputs.rust-release-created == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Authenticate with crates.io
+        id: crates-io-auth
+        uses: rust-lang/crates-io-auth-action@v1
+
+      # Publishes every workspace crate except those with `publish = false`, in
+      # dependency order.
+      - name: Publish crates
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token }}
+        run: cargo publish --workspace --locked
+
+  build-node:
+    name: Build Node bindings
+    needs: release-please
+    if: needs.release-please.outputs.node-release-created == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/node-build.yml
+
+  publish-npm:
+    name: Publish npm package
+    needs: [release-please, build-node]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: crates/node-litesvm
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: crates/node-litesvm/yarn.lock
+
+      - name: Upgrade npm for trusted publishing
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Create npm dirs
+        run: yarn napi create-npm-dirs
+
+      - name: Download native bindings
+        uses: actions/download-artifact@v8
+        with:
+          pattern: bindings-*
+          path: crates/node-litesvm/artifacts
+
+      - name: Download JS loader
+        uses: actions/download-artifact@v8
+        with:
+          name: node-loader
+          path: crates/node-litesvm/litesvm
+
+      - name: Move artifacts
+        run: yarn artifacts
+
+      - name: Compile TypeScript
+        run: yarn build:js
+
+      - name: Publish
+        env:
+          VERSION: ${{ needs.release-please.outputs.node-version }}
+        run: |
+          tag=latest
+          [[ "$VERSION" == *-* ]] && tag=next
+          npm publish --access public --tag "$tag"
