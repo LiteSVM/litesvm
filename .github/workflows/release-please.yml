@@ -18,17 +18,25 @@ concurrency:
 jobs:
   release-please:
     name: Release PR and tags
+    if: github.event.repository.fork == false
     runs-on: ubuntu-latest
+    # Used only by the GITHUB_TOKEN fallback; the App token has its own permissions.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     outputs:
       rust-release-created: ${{ steps.release.outputs.release_created }}
       rust-version: ${{ steps.release.outputs.version }}
       node-release-created: ${{ steps.release.outputs['crates--release_created'] }}
       node-version: ${{ steps.release.outputs['crates--version'] }}
     steps:
-      # Tags, releases and PRs created with GITHUB_TOKEN don't trigger other
-      # workflows, so CI would never run on the release PR.
+      # Optional. Without the App, release-please falls back to GITHUB_TOKEN,
+      # and PRs opened with that token don't trigger CI. Publishing still works
+      # because it runs in this workflow rather than on tag or release events.
       - name: Create GitHub App token
         id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -38,7 +46,7 @@ jobs:
         id: release
         uses: googleapis/release-please-action@v5
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
