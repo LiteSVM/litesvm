@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Relax `solana-address` to accept versions below 2.11 (was below 2.9) and `solana-hash` to accept 4.7.x (was 4.6.x only), so LiteSVM can be used alongside crates that need `solana-address` 2.9 or `solana-hash` 4.7.
+- Relax `solana-address` to accept versions below 2.11 (was below 2.9) and `solana-hash` to accept 4.7.x (was 4.6.x only), so LiteSVM can be used alongside crates that need `solana-address` 2.9 or `solana-hash` 4.7 ([#492](https://github.com/LiteSVM/litesvm/pull/492)).
 
 ### Fixed
 
