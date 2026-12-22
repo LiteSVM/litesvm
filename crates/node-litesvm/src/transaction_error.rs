@@ -80,8 +80,6 @@ pub enum InstructionErrorFieldless {
     BorshIoError,
 }
 
-to_string_js!(InstructionErrorFieldless);
-
 pub type InstructionError =
     Either3<InstructionErrorFieldless, InstructionErrorCustom, InstructionErrorBorshIO>;
 
@@ -300,8 +298,6 @@ pub enum TransactionErrorFieldless {
     ProgramCacheHitMaxLimit,
     CommitCancelled,
 }
-
-to_string_js!(TransactionErrorFieldless);
 
 #[derive(Clone)]
 #[napi]

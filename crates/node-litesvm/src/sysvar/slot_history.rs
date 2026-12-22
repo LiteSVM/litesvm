@@ -14,8 +14,6 @@ pub enum SlotHistoryCheck {
     NotFound,
 }
 
-to_string_js!(SlotHistoryCheck);
-
 impl From<Check> for SlotHistoryCheck {
     fn from(value: Check) -> Self {
         match value {

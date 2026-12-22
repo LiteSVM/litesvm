@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Export `TransactionErrorFieldless`, `InstructionErrorFieldless` and `SlotHistoryCheck` from `litesvm` with their members available at run time. Comparing `err()` with `TransactionErrorFieldless.AlreadyProcessed` no longer relies on `tsc` inlining the value, and `TransactionErrorFieldless[6]` returns the name. They are ordinary enums now, not `const enum`s, so `tsc` output that reads a member imports it at run time. In ES modules, import them from `litesvm` rather than from `litesvm/dist/internal` without `.js` ([#PR_NUMBER](https://github.com/LiteSVM/litesvm/pull/PR_NUMBER)).
+
 ## [1.6.5] - 2026-12-22
 
 ### Changed
