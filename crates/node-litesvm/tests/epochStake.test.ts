@@ -1,4 +1,5 @@
 import {
+	Address,
 	generateKeyPairSigner,
 	getAddressCodec,
 	getU64Encoder,
@@ -184,4 +185,30 @@ test("epoch stakes round trip near the u64 limit without precision loss", async 
 		assert.strictEqual(svm.epochStake(voteAccount), stake);
 		assert.strictEqual(svm.epochTotalStake(), stake);
 	}
+});
+
+test("invalid epoch stake input throws the same errors as other methods", async () => {
+	const svm = new LiteSVM();
+	const voteAccount = await generateAddress();
+	const badAddress = "not-an-address" as Address;
+	assert.throws(
+		() => svm.epochStake(badAddress),
+		/Expected base58-encoded address/,
+	);
+	assert.throws(
+		() => svm.setEpochStake(badAddress, 1n),
+		/Expected base58-encoded address/,
+	);
+	assert.throws(
+		() => svm.setEpochStake(voteAccount, -1n),
+		/Cannot convert negative bigint to u64/,
+	);
+	assert.throws(
+		() => svm.setEpochStake(voteAccount, 2n ** 64n),
+		/Bigint too large for u64/,
+	);
+	assert.throws(
+		() => svm.setEpochStakes([{ voteAccount, stake: -1n }]),
+		/Cannot convert negative bigint to u64/,
+	);
 });
