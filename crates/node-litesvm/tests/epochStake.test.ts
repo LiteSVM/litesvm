@@ -212,3 +212,23 @@ test("invalid epoch stake input throws the same errors as other methods", async 
 		/Cannot convert negative bigint to u64/,
 	);
 });
+
+test("epochStake returns exactly what was set for each vote account", async () => {
+	const svm = new LiteSVM();
+	const [a, b, c, unset] = await Promise.all([
+		generateAddress(),
+		generateAddress(),
+		generateAddress(),
+		generateAddress(),
+	]);
+	svm.setEpochStakes([
+		{ voteAccount: a, stake: 11n },
+		{ voteAccount: b, stake: 22n },
+	]);
+	svm.setEpochStake(c, 33n);
+	assert.deepStrictEqual(
+		[a, b, c, unset].map((v) => svm.epochStake(v)),
+		[11n, 22n, 33n, 0n],
+	);
+	assert.strictEqual(svm.epochTotalStake(), 66n);
+});
