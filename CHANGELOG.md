@@ -8,6 +8,7 @@
 
 - Update the bundled mainnet feature set to match Solana mainnet-beta as of 2026-12-13, activating `disable_sbpf_v0_v1_v2_deployment` and raising the default slot to `479952000`. As on mainnet, the upgradeable loader now fails with `InvalidAccountData` when deploying a program built for SBPF v0, v1 or v2, upgrading to one, or removing its upgrade authority, so `litesvm-loader::deploy_upgradeable_program` needs a program built with `cargo build-sbf --arch v3`. `add_program` still accepts older programs, and programs already loaded still run. To keep deploying older programs, deactivate the feature with `with_feature_set` ([#488](https://github.com/LiteSVM/litesvm/pull/488)).
 - Relax `solana-address` to accept versions below 2.11 (was below 2.9) and `solana-hash` to accept 4.7.x (was 4.6.x only), so LiteSVM can be used alongside crates that need `solana-address` 2.9 or `solana-hash` 4.7 ([#492](https://github.com/LiteSVM/litesvm/pull/492)).
+- List secp256r1 (P-256) among the precompiles loaded by the `precompiles` feature in the crate documentation ([#487](https://github.com/LiteSVM/litesvm/pull/487)).
 
 ### Fixed
 
