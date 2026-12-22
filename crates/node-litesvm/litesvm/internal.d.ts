@@ -334,6 +334,8 @@ export declare class LiteSvm {
   getBalance(pubkey: Uint8Array): bigint | null
   /** Returns the configured epoch stake for the vote account, or 0 if unset. */
   epochStake(voteAccount: Uint8Array): bigint
+  /** Sets the epoch stake for the vote account. A stake of 0 removes it. */
+  setEpochStake(voteAccount: Uint8Array, stake: bigint): void
   /** Gets the latest blockhash. */
   latestBlockhash(): string
   /** Gets a transaction from the transaction history. */
