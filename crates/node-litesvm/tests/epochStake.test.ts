@@ -134,3 +134,14 @@ test("epochTotalStake follows setEpochStake and overwrites", async () => {
 	svm.setEpochStake(a, 250n);
 	assert.strictEqual(svm.epochTotalStake(), 2_750n);
 });
+
+test("setting a stake to zero removes it from the total", async () => {
+	const svm = new LiteSVM();
+	const [a, b] = await Promise.all([generateAddress(), generateAddress()]);
+	svm.setEpochStake(a, 1_000n);
+	svm.setEpochStake(b, 2_000n);
+	svm.setEpochStake(a, 0n);
+	assert.strictEqual(svm.epochStake(a), 0n);
+	assert.strictEqual(svm.epochStake(b), 2_000n);
+	assert.strictEqual(svm.epochTotalStake(), 2_000n);
+});
