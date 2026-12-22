@@ -19,3 +19,17 @@ test("setEpochStake sets, overwrites and removes a stake", async () => {
 	svm.setEpochStake(voteAccount, 0n);
 	assert.strictEqual(svm.epochStake(voteAccount), 0n);
 });
+
+test("setEpochStake throws when the total stake overflows", async () => {
+	const svm = new LiteSVM();
+	const [first, second] = await Promise.all([
+		generateAddress(),
+		generateAddress(),
+	]);
+	svm.setEpochStake(first, 2n ** 64n - 1n);
+	assert.throws(
+		() => svm.setEpochStake(second, 1n),
+		/Failed to set epoch stake: Epoch stake arithmetic overflow/,
+	);
+	assert.strictEqual(svm.epochStake(second), 0n);
+});
