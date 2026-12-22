@@ -119,3 +119,8 @@ test("a program reads the stakes through sol_get_epoch_stake", async () => {
 	const wrongTotal = svm.sendTransaction(await expect(1_000n, 3_499n));
 	assert.ok(wrongTotal instanceof FailedTransactionMetadata);
 });
+
+test("epochTotalStake is 0 on a fresh VM", () => {
+	const svm = new LiteSVM();
+	assert.strictEqual(svm.epochTotalStake(), 0n);
+});
