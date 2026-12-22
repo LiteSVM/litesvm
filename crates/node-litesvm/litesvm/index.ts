@@ -357,6 +357,14 @@ export class LiteSVM {
 	}
 
 	/**
+	 * Gets the total epoch stake, as returned by `sol_get_epoch_stake` with no vote account.
+	 * @returns The sum of all configured vote account stakes.
+	 */
+	epochTotalStake(): bigint {
+		return this.inner.epochTotalStake();
+	}
+
+	/**
 	 * Sets the epoch stake of a vote account, as returned by `sol_get_epoch_stake`.
 	 * The total stake is updated to match. A stake of 0 removes the vote account.
 	 * Throws if the total stake would overflow a u64.
