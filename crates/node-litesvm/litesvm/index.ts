@@ -371,6 +371,20 @@ export class LiteSVM {
 	}
 
 	/**
+	 * Replaces all epoch stakes. For a repeated vote account the last stake wins,
+	 * and a stake of 0 removes it. Throws if the total stake would overflow a u64.
+	 * @param stakes - The vote accounts and their stakes.
+	 */
+	setEpochStakes(stakes: { voteAccount: Address; stake: bigint }[]) {
+		this.inner.setEpochStakes(
+			stakes.map(({ voteAccount, stake }) => ({
+				voteAccount: getAddressCodec().encode(voteAccount) as Uint8Array,
+				stake,
+			})),
+		);
+	}
+
+	/**
 	 * Gets the latest blockhash.
 	 * Since LiteSVM doesn't have blocks, this is an arbitrary value controlled by LiteSVM
 	 * @returns The designated latest blockhash.

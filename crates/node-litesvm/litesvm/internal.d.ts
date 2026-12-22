@@ -336,6 +336,11 @@ export declare class LiteSvm {
   epochStake(voteAccount: Uint8Array): bigint
   /** Sets the epoch stake for the vote account. A stake of 0 removes it. */
   setEpochStake(voteAccount: Uint8Array, stake: bigint): void
+  /**
+   * Replaces all epoch stakes. For a repeated vote account the last stake
+   * wins, and a stake of 0 removes it.
+   */
+  setEpochStakes(stakes: Array<EpochStakeInput>): void
   /** Gets the latest blockhash. */
   latestBlockhash(): string
   /** Gets a transaction from the transaction history. */
@@ -556,6 +561,11 @@ export declare class TransactionReturnData {
   programId(): Uint8Array
   data(): Uint8Array
   toString(): string
+}
+
+export interface EpochStakeInput {
+  voteAccount: Uint8Array
+  stake: bigint
 }
 
 export declare const enum InstructionErrorFieldless {
