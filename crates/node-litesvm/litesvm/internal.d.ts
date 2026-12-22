@@ -332,6 +332,8 @@ export declare class LiteSvm {
   setAccount(pubkey: Uint8Array, data: Account): void
   /** Gets the balance of the provided account pubkey. */
   getBalance(pubkey: Uint8Array): bigint | null
+  /** Returns the configured epoch stake for the vote account, or 0 if unset. */
+  epochStake(voteAccount: Uint8Array): bigint
   /** Gets the latest blockhash. */
   latestBlockhash(): string
   /** Gets a transaction from the transaction history. */
