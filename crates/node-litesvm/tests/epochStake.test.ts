@@ -161,3 +161,17 @@ test("setEpochStakes replaces the total with the new sum", async () => {
 	assert.strictEqual(svm.epochStake(old), 0n);
 	assert.strictEqual(svm.epochTotalStake(), 350n);
 });
+
+test("a max u64 stake works, one more lamport on another account throws", async () => {
+	const svm = new LiteSVM();
+	const [a, b] = await Promise.all([generateAddress(), generateAddress()]);
+	const max = 2n ** 64n - 1n;
+	svm.setEpochStake(a, max);
+	assert.strictEqual(svm.epochStake(a), max);
+	assert.strictEqual(svm.epochTotalStake(), max);
+	assert.throws(
+		() => svm.setEpochStake(b, 1n),
+		/Epoch stake arithmetic overflow/,
+	);
+	assert.strictEqual(svm.epochTotalStake(), max);
+});
