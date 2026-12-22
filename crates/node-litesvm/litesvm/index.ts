@@ -357,6 +357,20 @@ export class LiteSVM {
 	}
 
 	/**
+	 * Sets the epoch stake of a vote account, as returned by `sol_get_epoch_stake`.
+	 * The total stake is updated to match. A stake of 0 removes the vote account.
+	 * Throws if the total stake would overflow a u64.
+	 * @param voteAccount - The vote account address.
+	 * @param stake - The stake to set.
+	 */
+	setEpochStake(voteAccount: Address, stake: bigint) {
+		this.inner.setEpochStake(
+			getAddressCodec().encode(voteAccount) as Uint8Array,
+			stake,
+		);
+	}
+
+	/**
 	 * Gets the latest blockhash.
 	 * Since LiteSVM doesn't have blocks, this is an arbitrary value controlled by LiteSVM
 	 * @returns The designated latest blockhash.
