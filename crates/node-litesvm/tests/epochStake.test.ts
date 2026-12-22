@@ -175,3 +175,13 @@ test("a max u64 stake works, one more lamport on another account throws", async 
 	);
 	assert.strictEqual(svm.epochTotalStake(), max);
 });
+
+test("epoch stakes round trip near the u64 limit without precision loss", async () => {
+	const svm = new LiteSVM();
+	const voteAccount = await generateAddress();
+	for (const stake of [2n ** 53n + 1n, 2n ** 64n - 2n, 2n ** 64n - 1n]) {
+		svm.setEpochStake(voteAccount, stake);
+		assert.strictEqual(svm.epochStake(voteAccount), stake);
+		assert.strictEqual(svm.epochTotalStake(), stake);
+	}
+});
