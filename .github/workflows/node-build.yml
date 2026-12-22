@@ -64,7 +64,7 @@ jobs:
           - host: macos-latest
             target: aarch64-apple-darwin
             build: yarn build --target aarch64-apple-darwin
-          - host: macos-latest
+          - host: macos-26-intel
             target: x86_64-apple-darwin
             build: yarn build --target x86_64-apple-darwin
           - host: ubuntu-latest
@@ -131,13 +131,6 @@ jobs:
 
       - name: Build bindings
         run: ${{ matrix.settings.build }}
-
-      - name: Setup Node (x64 for Rosetta tests)
-        if: matrix.settings.target == 'x86_64-apple-darwin'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          architecture: x64
 
       - name: Test bindings (macOS)
         if: runner.os == 'macOS'
