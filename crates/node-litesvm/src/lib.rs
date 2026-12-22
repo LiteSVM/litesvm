@@ -320,6 +320,12 @@ impl LiteSvm {
     }
 
     #[napi]
+    /// Returns the total epoch stake, the sum of all configured vote stakes.
+    pub fn epoch_total_stake(&self) -> u64 {
+        self.0.epoch_total_stake()
+    }
+
+    #[napi]
     /// Sets the epoch stake for the vote account. A stake of 0 removes it.
     pub fn set_epoch_stake(&mut self, vote_account: &[u8], stake: BigInt) -> Result<()> {
         self.0
