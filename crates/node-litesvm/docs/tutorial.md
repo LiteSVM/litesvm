@@ -72,6 +72,7 @@ Other things you can do with `litesvm` include:
 * Changing the max compute units and other compute budget behaviour using the `withComputeBudget` method.
 * Disable transaction signature checking using `svm.withSigverify(false)`.
 * Find previous transactions using the `getTransaction` method.
+* Set the stake that `sol_get_epoch_stake` returns using `setEpochStake` or `setEpochStakes`.
 
 ## When should I use `solana-test-validator`?
 

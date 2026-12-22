@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add `epochStake`, `setEpochStake` and `setEpochStakes` to read and set the stake returned by `sol_get_epoch_stake`.
+
 ## [1.6.4] - 2026-12-10
 
 ### Changed
