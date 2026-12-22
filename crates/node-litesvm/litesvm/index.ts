@@ -346,6 +346,17 @@ export class LiteSVM {
 	}
 
 	/**
+	 * Gets the epoch stake of a vote account, as returned by `sol_get_epoch_stake`.
+	 * @param voteAccount - The vote account address.
+	 * @returns The configured stake, or 0 if none is set.
+	 */
+	epochStake(voteAccount: Address): bigint {
+		return this.inner.epochStake(
+			getAddressCodec().encode(voteAccount) as Uint8Array,
+		);
+	}
+
+	/**
 	 * Gets the latest blockhash.
 	 * Since LiteSVM doesn't have blocks, this is an arbitrary value controlled by LiteSVM
 	 * @returns The designated latest blockhash.
