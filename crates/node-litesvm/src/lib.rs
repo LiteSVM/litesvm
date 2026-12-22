@@ -65,6 +65,8 @@ fn persistence_error(e: PersistenceError, msg: &str) -> Error {
     Error::new(Status::GenericFailure, format!("{msg}: {e}"))
 }
 
+/// Use only on structs. On an enum, the class this macro registers replaces the object that holds
+/// the members.
 #[macro_export]
 macro_rules! to_string_js {
     ($name:ident) => {
@@ -76,6 +78,27 @@ macro_rules! to_string_js {
             }
         }
     };
+}
+
+/// napi-rs maps enum names to numbers. The generated types also promise a name for a number
+/// (`TransactionErrorFieldless[6]`), so add that lookup.
+#[napi(module_exports)]
+pub fn add_enum_names(exports: Object) -> Result<()> {
+    for name in [
+        "InstructionErrorFieldless",
+        "SlotHistoryCheck",
+        "TransactionErrorFieldless",
+    ] {
+        let mut members: Object = exports.get_named_property(name)?;
+        let mut keys = Object::keys(&members)?;
+        // The keys include what a program has added to `Object.prototype`.
+        keys.retain(|key| members.has_own_property(key).unwrap_or(false));
+        for member in keys {
+            let value: u32 = members.get_named_property(&member)?;
+            members.set(value.to_string(), member)?;
+        }
+    }
+    Ok(())
 }
 
 pub type TransactionResult = Either<TransactionMetadata, FailedTransactionMetadata>;
