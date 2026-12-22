@@ -31,6 +31,27 @@ Here's an example using a program that panics if `clock.unix_timestamp` is great
 
 See also: `svm.warpToSlot()`, which lets you jump to a future slot.
 
+## Epoch stake
+
+Programs can read the stake of a vote account, and the total stake of the
+cluster, with the `sol_get_epoch_stake` syscall. Both are 0 by default.
+Use `svm.setEpochStake()` to set one vote account's stake, or
+`svm.setEpochStakes()` to replace them all. The total is kept up to date, and
+a stake of 0 removes the vote account. Either method throws if the total would
+overflow a u64. Read the values back with `svm.epochStake()` and
+`svm.epochTotalStake()`:
+
+```ts
+svm.setEpochStake(voteAccount, 1_000n);
+// Replaces every stake set so far, including voteAccount.
+svm.setEpochStakes([
+	{ voteAccount: voteA, stake: 1_000n },
+	{ voteAccount: voteB, stake: 2_500n },
+]);
+svm.epochStake(voteB); // 2500n
+svm.epochTotalStake(); // 3500n
+```
+
 ## Writing arbitrary accounts
 
 LiteSVM lets you write any account data you want, regardless of
@@ -72,7 +93,6 @@ Other things you can do with `litesvm` include:
 * Changing the max compute units and other compute budget behaviour using the `withComputeBudget` method.
 * Disable transaction signature checking using `svm.withSigverify(false)`.
 * Find previous transactions using the `getTransaction` method.
-* Set the stake that `sol_get_epoch_stake` returns using `setEpochStake` or `setEpochStakes`.
 
 ## When should I use `solana-test-validator`?
 
