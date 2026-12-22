@@ -308,6 +308,12 @@ impl LiteSvm {
     }
 
     #[napi]
+    /// Returns the configured epoch stake for the vote account, or 0 if unset.
+    pub fn epoch_stake(&self, vote_account: &[u8]) -> u64 {
+        self.0.epoch_stake(&convert_pubkey(vote_account))
+    }
+
+    #[napi]
     /// Gets the latest blockhash.
     pub fn latest_blockhash(&self) -> String {
         self.0.latest_blockhash().to_string()
