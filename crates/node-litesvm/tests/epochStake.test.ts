@@ -1,7 +1,17 @@
-import { LiteSVM } from "litesvm";
+import {
+	generateKeyPairSigner,
+	getAddressCodec,
+	getU64Encoder,
+	lamports,
+} from "@solana/kit";
+import { LiteSVM, TransactionMetadata } from "litesvm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { generateAddress } from "./util";
+import {
+	generateAddress,
+	getSignedTransaction,
+	LAMPORTS_PER_SOL,
+} from "./util";
 
 test("epochStake returns 0 for an unset vote account", async () => {
 	const svm = new LiteSVM();
@@ -67,4 +77,37 @@ test("setEpochStakes throws on overflow and keeps the previous stakes", async ()
 	);
 	assert.strictEqual(svm.epochStake(a), 3n);
 	assert.strictEqual(svm.epochStake(b), 0n);
+});
+
+test("a program reads the stakes through sol_get_epoch_stake", async () => {
+	const [payer, programAddress, a, b] = await Promise.all([
+		generateKeyPairSigner(),
+		generateAddress(),
+		generateAddress(),
+		generateAddress(),
+	]);
+	const svm = new LiteSVM();
+	svm.airdrop(payer.address, lamports(LAMPORTS_PER_SOL));
+	svm.addProgramFromFile(
+		programAddress,
+		"program_bytes/test_program_epoch_stake.so",
+	);
+	svm.setEpochStakes([
+		{ voteAccount: a, stake: 1_000n },
+		{ voteAccount: b, stake: 2_500n },
+	]);
+	// The program asserts the vote and total stakes passed in its data.
+	const expect = (voteStake: bigint, totalStake: bigint) =>
+		getSignedTransaction(svm, payer, [
+			{
+				programAddress,
+				data: new Uint8Array([
+					...getAddressCodec().encode(a),
+					...getU64Encoder().encode(voteStake),
+					...getU64Encoder().encode(totalStake),
+				]),
+			},
+		]);
+	const ok = svm.sendTransaction(await expect(1_000n, 3_500n));
+	assert.ok(ok instanceof TransactionMetadata);
 });
