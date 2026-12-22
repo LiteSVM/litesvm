@@ -52,3 +52,19 @@ test("setEpochStakes replaces stakes, keeps the last duplicate and drops zeros",
 	assert.strictEqual(svm.epochStake(a), 7n);
 	assert.strictEqual(svm.epochStake(b), 0n);
 });
+
+test("setEpochStakes throws on overflow and keeps the previous stakes", async () => {
+	const svm = new LiteSVM();
+	const [a, b] = await Promise.all([generateAddress(), generateAddress()]);
+	svm.setEpochStake(a, 3n);
+	assert.throws(
+		() =>
+			svm.setEpochStakes([
+				{ voteAccount: a, stake: 2n ** 64n - 1n },
+				{ voteAccount: b, stake: 1n },
+			]),
+		/Failed to set epoch stakes: Epoch stake arithmetic overflow/,
+	);
+	assert.strictEqual(svm.epochStake(a), 3n);
+	assert.strictEqual(svm.epochStake(b), 0n);
+});
