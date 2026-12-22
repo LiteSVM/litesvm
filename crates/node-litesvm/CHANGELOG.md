@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add `epochStake`, `epochTotalStake`, `setEpochStake` and `setEpochStakes` to read and set the vote account and total stakes returned by `sol_get_epoch_stake`.
+
 ## [1.6.4] - 2026-12-10
 
 ### Changed

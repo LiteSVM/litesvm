@@ -97,6 +97,12 @@ fn convert_sim_result(
     }
 }
 
+#[napi(object)]
+pub struct EpochStakeInput {
+    pub vote_account: Uint8Array,
+    pub stake: BigInt,
+}
+
 /// Bytes the Node binding charges V8 for the native memory held by a single
 /// `LiteSVM` instance, as a conservative upper bound. V8 uses this hint via
 /// `napi_adjust_external_memory` to schedule global garbage collections sooner
@@ -305,6 +311,39 @@ impl LiteSvm {
     /// Gets the balance of the provided account pubkey.
     pub fn get_balance(&self, pubkey: &[u8]) -> Option<u64> {
         self.0.get_balance(&convert_pubkey(pubkey))
+    }
+
+    #[napi]
+    /// Returns the configured epoch stake for the vote account, or 0 if unset.
+    pub fn epoch_stake(&self, vote_account: &[u8]) -> u64 {
+        self.0.epoch_stake(&convert_pubkey(vote_account))
+    }
+
+    #[napi]
+    /// Returns the total epoch stake, the sum of all configured vote stakes.
+    pub fn epoch_total_stake(&self) -> u64 {
+        self.0.epoch_total_stake()
+    }
+
+    #[napi]
+    /// Sets the epoch stake for the vote account. A stake of 0 removes it.
+    pub fn set_epoch_stake(&mut self, vote_account: &[u8], stake: BigInt) -> Result<()> {
+        self.0
+            .set_epoch_stake(convert_pubkey(vote_account), bigint_to_u64(&stake)?)
+            .map_err(|e| to_js_error(e, "Failed to set epoch stake"))
+    }
+
+    #[napi]
+    /// Replaces all epoch stakes. For a repeated vote account the last stake
+    /// wins, and a stake of 0 removes it.
+    pub fn set_epoch_stakes(&mut self, stakes: Vec<EpochStakeInput>) -> Result<()> {
+        let mut converted = Vec::with_capacity(stakes.len());
+        for s in stakes {
+            converted.push((convert_pubkey(&s.vote_account), bigint_to_u64(&s.stake)?));
+        }
+        self.0
+            .set_epoch_stakes(converted)
+            .map_err(|e| to_js_error(e, "Failed to set epoch stakes"))
     }
 
     #[napi]
