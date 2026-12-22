@@ -124,3 +124,13 @@ test("epochTotalStake is 0 on a fresh VM", () => {
 	const svm = new LiteSVM();
 	assert.strictEqual(svm.epochTotalStake(), 0n);
 });
+
+test("epochTotalStake follows setEpochStake and overwrites", async () => {
+	const svm = new LiteSVM();
+	const [a, b] = await Promise.all([generateAddress(), generateAddress()]);
+	svm.setEpochStake(a, 1_000n);
+	svm.setEpochStake(b, 2_500n);
+	assert.strictEqual(svm.epochTotalStake(), 3_500n);
+	svm.setEpochStake(a, 250n);
+	assert.strictEqual(svm.epochTotalStake(), 2_750n);
+});
