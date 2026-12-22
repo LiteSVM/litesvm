@@ -314,6 +314,14 @@ impl LiteSvm {
     }
 
     #[napi]
+    /// Sets the epoch stake for the vote account. A stake of 0 removes it.
+    pub fn set_epoch_stake(&mut self, vote_account: &[u8], stake: BigInt) -> Result<()> {
+        self.0
+            .set_epoch_stake(convert_pubkey(vote_account), bigint_to_u64(&stake)?)
+            .map_err(|e| to_js_error(e, "Failed to set epoch stake"))
+    }
+
+    #[napi]
     /// Gets the latest blockhash.
     pub fn latest_blockhash(&self) -> String {
         self.0.latest_blockhash().to_string()
