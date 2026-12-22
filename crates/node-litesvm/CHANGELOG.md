@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-22
+
+### Changed
+
+- Upgrade the Rust backend to LiteSVM 0.18.5, including the updated mainnet feature set as of 2026-12-13, which activates `disable_sbpf_v0_v1_v2_deployment` and raises the default slot to `479952000`. As on mainnet, transactions that use the upgradeable loader to deploy a program built for SBPF v0, v1 or v2, upgrade to one, or remove its upgrade authority now fail with `InvalidAccountData`. `addProgram` and `addProgramFromFile` still accept older programs ([#488](https://github.com/LiteSVM/litesvm/pull/488)).
+
+### Fixed
+
+- Keep the most recent transactions when `withTransactionHistory` lowers the history capacity. It used to keep the oldest ones, so a transaction just sent could be sent again instead of failing with `AlreadyProcessed` ([#485](https://github.com/LiteSVM/litesvm/pull/485)).
+
 ## [1.6.4] - 2026-12-10
 
 ### Changed
