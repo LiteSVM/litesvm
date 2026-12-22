@@ -4,7 +4,11 @@ import {
 	getU64Encoder,
 	lamports,
 } from "@solana/kit";
-import { LiteSVM, TransactionMetadata } from "litesvm";
+import {
+	FailedTransactionMetadata,
+	LiteSVM,
+	TransactionMetadata,
+} from "litesvm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -110,4 +114,8 @@ test("a program reads the stakes through sol_get_epoch_stake", async () => {
 		]);
 	const ok = svm.sendTransaction(await expect(1_000n, 3_500n));
 	assert.ok(ok instanceof TransactionMetadata);
+	const wrongVote = svm.sendTransaction(await expect(999n, 3_500n));
+	assert.ok(wrongVote instanceof FailedTransactionMetadata);
+	const wrongTotal = svm.sendTransaction(await expect(1_000n, 3_499n));
+	assert.ok(wrongTotal instanceof FailedTransactionMetadata);
 });
