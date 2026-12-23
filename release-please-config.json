@@ -19,7 +19,6 @@
       "package-name": "litesvm",
       "include-component-in-tag": false,
       "bump-minor-pre-major": true,
-      "last-release-sha": "b91f6bdd966f86fe65aa0e0b984aa21bca7c14f6",
       "exclude-paths": ["crates/node-litesvm"],
       "extra-files": [
         { "type": "toml", "path": "Cargo.toml", "jsonpath": "$.workspace.package.version" },
@@ -36,8 +35,8 @@
       "release-type": "simple",
       "package-name": "litesvm-node",
       "component": "node",
+      "make-latest": false,
       "changelog-path": "node-litesvm/CHANGELOG.md",
-      "last-release-sha": "b91f6bdd966f86fe65aa0e0b984aa21bca7c14f6",
       "exclude-paths": [
         "crates/cpi-tree",
         "crates/loader",
