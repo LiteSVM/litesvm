@@ -1,0 +1,241 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish, such as v0.18.6 or node-v1.6.6. Leave empty to run release-please.
+        type: string
+
+permissions:
+  contents: read
+
+# GitHub keeps one pending run per group and cancels older pending ones. If the
+# run for a merged release PR is cancelled, the next push to master creates its
+# tags, and the publish jobs build the tagged commit rather than that push.
+concurrency:
+  group: release-please-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag releases
+    if: github.event.repository.fork == false && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    # Used only by the GITHUB_TOKEN fallback; the App token has its own permissions.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    # Each ref is empty when that package has nothing to publish.
+    outputs:
+      rust-ref: ${{ steps.refs.outputs.rust }}
+      node-ref: ${{ steps.refs.outputs.node }}
+    steps:
+      # Optional. CI runs on pull requests opened with GITHUB_TOKEN wait for
+      # someone with write access to approve them; the App token avoids that.
+      - name: Create GitHub App token
+        id: app-token
+        if: inputs.tag == '' && vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      # The release PR is updated in a separate job: once the tags exist, a
+      # failed PR update must not stop the publish jobs from running.
+      - name: Create tags and GitHub releases
+        id: release-please
+        if: inputs.tag == ''
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+
+      - name: Select refs to publish
+        id: refs
+        env:
+          TAG: ${{ inputs.tag }}
+          RUST_SHA: ${{ steps.release-please.outputs.sha }}
+          NODE_SHA: ${{ steps.release-please.outputs['crates--sha'] }}
+        run: |
+          case "$TAG" in
+            '') rust="$RUST_SHA" node="$NODE_SHA" ;;
+            node-v[0-9]*) rust='' node="refs/tags/$TAG" ;;
+            v[0-9]*) rust="refs/tags/$TAG" node='' ;;
+            *) echo "::error::Expected a tag like v0.18.6 or node-v1.6.6, got '$TAG'"; exit 1 ;;
+          esac
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "node=$node" >> "$GITHUB_OUTPUT"
+
+  # Runs after the tags exist, because release-please won't open a new release
+  # PR while a merged one is still untagged.
+  release-pr:
+    name: Update release PR
+    needs: release
+    if: inputs.tag == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Create GitHub App token
+        id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Open or update the release PR
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
+
+  publish-crates:
+    name: Publish crates
+    needs: release
+    if: needs.release.outputs.rust-ref != ''
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.rust-ref }}
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      # `cargo publish` fails if any selected version is already on crates.io,
+      # so a retry after a partial publish has to exclude those crates.
+      - name: Find unpublished crates
+        id: crates
+        run: |
+          metadata="$(cargo metadata --no-deps --locked --format-version 1)"
+          crates="$(jq -r '.packages[] | select(.publish != []) | "\(.name) \(.version)"' <<< "$metadata")"
+          excludes=() pending=0
+          while read -r name version; do
+            # Index paths use this layout for names of four or more characters.
+            url="https://index.crates.io/${name:0:2}/${name:2:2}/$name"
+            status="$(curl -sS --retry 3 -o index.json -w '%{http_code}' "$url")"
+            case "$status" in
+              200) published="$(jq -s --arg v "$version" 'any(.[]; .vers == $v)' index.json)" ;;
+              404) published=false ;;
+              *) echo "::error::crates.io index returned $status for $name"; exit 1 ;;
+            esac
+            if [[ "$published" == true ]]; then
+              echo "$name $version is already published"
+              excludes+=(--exclude "$name")
+            else
+              echo "$name $version will be published"
+              pending=$((pending + 1))
+            fi
+          done <<< "$crates"
+          rm -f index.json
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          echo "excludes=${excludes[*]}" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate with crates.io
+        id: crates-io-auth
+        if: steps.crates.outputs.pending != '0'
+        uses: rust-lang/crates-io-auth-action@v1
+
+      # Publishes in dependency order and skips crates with `publish = false`.
+      - name: Publish crates
+        if: steps.crates.outputs.pending != '0'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token }}
+          EXCLUDES: ${{ steps.crates.outputs.excludes }}
+        run: |
+          read -ra excludes <<< "$EXCLUDES"
+          cargo publish --workspace --locked "${excludes[@]}"
+
+  build-node:
+    name: Build Node bindings
+    needs: release
+    if: needs.release.outputs.node-ref != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/node-build.yml
+    with:
+      ref: ${{ needs.release.outputs.node-ref }}
+
+  publish-npm:
+    name: Publish npm package
+    needs: [release, build-node]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: crates/node-litesvm
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.node-ref }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: crates/node-litesvm/yarn.lock
+
+      - name: Upgrade npm for trusted publishing
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Create npm dirs
+        run: yarn napi create-npm-dirs
+
+      - name: Download native bindings
+        uses: actions/download-artifact@v8
+        with:
+          pattern: bindings-*
+          path: crates/node-litesvm/artifacts
+
+      - name: Download JS loader
+        uses: actions/download-artifact@v8
+        with:
+          name: node-loader
+          path: crates/node-litesvm/litesvm
+
+      - name: Move artifacts
+        run: yarn artifacts
+
+      - name: Compile TypeScript
+        run: yarn build:js
+
+      # `napi prepublish`, run by the prepublishOnly script, already skips
+      # platform packages that are on npm; only `litesvm` needs a check here.
+      - name: Publish
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          versions="$(npm view litesvm versions --json)"
+          if jq -e --arg v "$version" 'index($v) != null' <<< "$versions" > /dev/null; then
+            echo "litesvm $version is already published"
+            exit 0
+          fi
+          # Without --tag, npm uses `latest` and refuses to move it back to an
+          # older version, which protects retries of an old tag.
+          tag=()
+          [[ "$version" == *-* ]] && tag=(--tag next)
+          npm publish --access public "${tag[@]}"

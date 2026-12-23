@@ -50,8 +50,8 @@ jobs:
           branch: automation/update-mainnet-features
           delete-branch: true
           add-paths: crates/litesvm/src/features.rs
-          commit-message: 'chore: update mainnet active features'
-          title: 'chore: update mainnet active features'
+          commit-message: 'fix: update mainnet active features'
+          title: 'fix: update mainnet active features'
           body: |
             Regenerate mainnet feature IDs and activation slots with `just update-features`.
 

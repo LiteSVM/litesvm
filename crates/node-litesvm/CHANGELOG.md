@@ -1,7 +1,5 @@
 # LiteSVM (NodeJS) Changelog
 
-## [Unreleased]
-
 ## [1.6.5] - 2026-12-22
 
 ### Changed

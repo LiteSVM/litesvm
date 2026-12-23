@@ -41,6 +41,11 @@ on:
       - crates/litesvm/benches/**
       - crates/persistence/tests/**
       - crates/node-litesvm/docs/**
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit or tag to build. Defaults to the commit that triggered the run.
+        type: string
   workflow_dispatch:
 
 permissions:
@@ -94,6 +99,8 @@ jobs:
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -152,4 +159,14 @@ jobs:
         with:
           name: bindings-${{ matrix.settings.target }}
           path: crates/node-litesvm/litesvm/litesvm.*.node
+          if-no-files-found: error
+
+      # The generated loader is the same for every target; npm publishing takes it
+      # from here instead of from git.
+      - name: Upload JS loader
+        if: matrix.settings.target == 'x86_64-unknown-linux-gnu'
+        uses: actions/upload-artifact@v7
+        with:
+          name: node-loader
+          path: crates/node-litesvm/litesvm/internal.js
           if-no-files-found: error

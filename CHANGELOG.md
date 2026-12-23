@@ -1,7 +1,5 @@
 # Changelog
 
-## [Unreleased]
-
 ## [0.18.5] - 2026-12-22
 
 ### Changed
@@ -430,7 +428,6 @@
 
 - Initial release.
 
-[Unreleased]: https://github.com/LiteSVM/litesvm/compare/v0.18.5...HEAD
 [0.18.5]: https://github.com/LiteSVM/litesvm/compare/v0.18.4...v0.18.5
 [0.18.4]: https://github.com/LiteSVM/litesvm/compare/v0.18.3...v0.18.4
 [0.18.3]: https://github.com/LiteSVM/litesvm/compare/v0.18.2...v0.18.3
