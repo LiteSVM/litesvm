@@ -162,6 +162,51 @@ impl AccountsDb {
         Ok(())
     }
 
+    /// Like [`Self::add_account`], but when `pubkey` is a programdata account whose code
+    /// changes, also reloads the programs that use it. If one fails to load, the previous
+    /// account is kept and the error returned.
+    ///
+    /// Transactions do not need this: every loader-v3 instruction that changes the code
+    /// also writes the program account, which [`Self::sync_accounts`] reloads.
+    pub(crate) fn set_account(
+        &mut self,
+        pubkey: Address,
+        account: AccountSharedData,
+    ) -> Result<(), LiteSVMError> {
+        let previous = self.get_account(&pubkey);
+        self.add_account(pubkey, account)?;
+        let current = self.get_account_ref(&pubkey);
+        if previous.as_ref().and_then(programdata_code) == current.and_then(programdata_code) {
+            return Ok(());
+        }
+        if let Err(err) = self.reload_programs_using(&pubkey) {
+            match previous {
+                Some(previous) => self.add_account_no_checks(pubkey, previous),
+                None => {
+                    self.inner.remove(&pubkey);
+                }
+            }
+            return Err(err.into());
+        }
+        Ok(())
+    }
+
+    fn reload_programs_using(&mut self, programdata: &Address) -> Result<(), InstructionError> {
+        let programs = self
+            .inner
+            .iter()
+            .filter(|(_, account)| {
+                account.executable()
+                    && crate::programdata_address(account).as_ref() == Some(programdata)
+            })
+            .map(|(address, account)| Ok((*address, self.load_program(account)?)))
+            .collect::<Result<Vec<_>, InstructionError>>()?;
+        for (address, program) in programs {
+            self.programs_cache.replenish(address, Arc::new(program));
+        }
+        Ok(())
+    }
+
     fn maybe_handle_sysvar_account(
         &mut self,
         pubkey: Address,
@@ -343,15 +388,9 @@ impl AccountsDb {
             };
             // Agave makes a closed tombstone in the same cases:
             // https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/program_loader.rs#L56-L81
-            let Some(programdata_account) =
-                self.get_account_ref(&programdata_address)
-                    .filter(|account| {
-                        bpf_loader_upgradeable::check_id(account.owner())
-                            && matches!(
-                                UpgradeableLoaderState::deserialize_from(account.data()),
-                                Ok(UpgradeableLoaderState::ProgramData { .. })
-                            )
-                    })
+            let Some(programdata_account) = self
+                .get_account_ref(&programdata_address)
+                .filter(|account| is_programdata(account))
             else {
                 return Ok(None);
             };
@@ -445,6 +484,25 @@ impl AccountsDb {
             InstructionError::MissingAccount
         })
     }
+}
+
+fn is_programdata(account: &AccountSharedData) -> bool {
+    bpf_loader_upgradeable::check_id(account.owner())
+        && matches!(
+            UpgradeableLoaderState::deserialize_from(account.data()),
+            Ok(UpgradeableLoaderState::ProgramData { .. })
+        )
+}
+
+/// The code in a programdata account, empty if the account is shorter than its header.
+/// `None` if `account` is not a programdata account.
+fn programdata_code(account: &AccountSharedData) -> Option<&[u8]> {
+    is_programdata(account).then(|| {
+        account
+            .data()
+            .get(UpgradeableLoaderState::size_of_programdata_metadata()..)
+            .unwrap_or_default()
+    })
 }
 
 fn into_address_loader_error(err: AddressLookupError) -> AddressLoaderError {
