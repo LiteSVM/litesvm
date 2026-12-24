@@ -20,10 +20,14 @@ use {
     wincode::{Deserialize, Serialize},
 };
 
-fn read_counter_program() -> Vec<u8> {
+fn read_program(name: &str) -> Vec<u8> {
     let mut so_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    so_path.push("test_programs/target/deploy/counter.so");
+    so_path.push(format!("test_programs/target/deploy/{name}.so"));
     std::fs::read(so_path).unwrap()
+}
+
+fn read_counter_program() -> Vec<u8> {
+    read_program("counter")
 }
 
 fn set_program_upgrade_authority(
@@ -162,9 +166,126 @@ fn programdata_not_owned_by_loader_closes_program() {
     let mut programdata = svm.get_account(&programdata_address).unwrap();
     programdata.owner = solana_sdk_ids::system_program::id();
     svm.set_account(programdata_address, programdata).unwrap();
-    // Set the program again to reload it, because a programdata write does not reload it.
-    let program = svm.get_account(&program_id).unwrap();
-    svm.set_account(program_id, program).unwrap();
+
+    let invoke = Instruction::new_with_bytes(program_id, &[], vec![]);
+    assert_eq!(
+        send(&mut svm, &payer, &[invoke]),
+        Err(TransactionError::InstructionError(
+            0,
+            InstructionError::UnsupportedProgramId
+        ))
+    );
+}
+
+/// The program and programdata accounts of `program_name` deployed at `program_id`.
+fn program_accounts(program_id: Address, program_name: &str) -> (Account, Account) {
+    let mut svm = LiteSVM::new();
+    svm.add_program(program_id, &read_program(program_name))
+        .unwrap();
+    (
+        svm.get_account(&program_id).unwrap(),
+        svm.get_account(&get_program_data_address(&program_id))
+            .unwrap(),
+    )
+}
+
+fn set_counter_account(svm: &mut LiteSVM, program_id: Address) -> Address {
+    let counter_address = Address::new_unique();
+    svm.set_account(
+        counter_address,
+        Account {
+            lamports: LAMPORTS_PER_SOL,
+            data: vec![0_u8; std::mem::size_of::<u32>()],
+            owner: program_id,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    counter_address
+}
+
+#[test_log::test]
+fn program_and_programdata_can_be_set_in_any_order() {
+    let program_id = Address::new_unique();
+    let programdata_address = get_program_data_address(&program_id);
+    let (program, programdata) = program_accounts(program_id, "counter");
+    for program_first in [true, false] {
+        let payer = Keypair::new();
+        let mut svm = LiteSVM::new();
+        svm.airdrop(&payer.pubkey(), LAMPORTS_PER_SOL).unwrap();
+        let mut accounts = [
+            (program_id, program.clone()),
+            (programdata_address, programdata.clone()),
+        ];
+        if !program_first {
+            accounts.reverse();
+        }
+        for (address, account) in accounts {
+            svm.set_account(address, account).unwrap();
+        }
+
+        let counter_address = set_counter_account(&mut svm, program_id);
+        invoke_counter(&mut svm, program_id, counter_address, &payer, 0);
+    }
+}
+
+#[test_log::test]
+fn setting_programdata_replaces_the_program_code() {
+    let payer = Keypair::new();
+    let program_id = Address::new_unique();
+    let mut svm = LiteSVM::new();
+    svm.airdrop(&payer.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    svm.add_program(program_id, &read_program("counter"))
+        .unwrap();
+    let counter_address = set_counter_account(&mut svm, program_id);
+    invoke_counter(&mut svm, program_id, counter_address, &payer, 0);
+
+    let (_, programdata) = program_accounts(program_id, "failure");
+    svm.set_account(get_program_data_address(&program_id), programdata)
+        .unwrap();
+
+    let invoke = Instruction::new_with_bytes(program_id, &[], vec![]);
+    assert_eq!(
+        send(&mut svm, &payer, &[invoke]),
+        Err(TransactionError::InstructionError(
+            0,
+            InstructionError::Custom(0)
+        ))
+    );
+}
+
+#[test_log::test]
+fn setting_programdata_with_invalid_code_changes_nothing() {
+    let payer = Keypair::new();
+    let program_id = Address::new_unique();
+    let programdata_address = get_program_data_address(&program_id);
+    let mut svm = LiteSVM::new();
+    svm.airdrop(&payer.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    svm.add_program(program_id, &read_program("counter"))
+        .unwrap();
+    let original = svm.get_account(&programdata_address).unwrap();
+
+    let mut invalid = original.clone();
+    invalid
+        .data
+        .truncate(UpgradeableLoaderState::size_of_programdata_metadata());
+    assert!(svm.set_account(programdata_address, invalid).is_err());
+
+    assert_eq!(svm.get_account(&programdata_address), Some(original));
+    let counter_address = set_counter_account(&mut svm, program_id);
+    invoke_counter(&mut svm, program_id, counter_address, &payer, 0);
+}
+
+#[test_log::test]
+fn removing_programdata_closes_the_program() {
+    let payer = Keypair::new();
+    let program_id = Address::new_unique();
+    let mut svm = LiteSVM::new();
+    svm.airdrop(&payer.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    svm.add_program(program_id, &read_program("counter"))
+        .unwrap();
+    svm.set_account(get_program_data_address(&program_id), Account::default())
+        .unwrap();
 
     let invoke = Instruction::new_with_bytes(program_id, &[], vec![]);
     assert_eq!(

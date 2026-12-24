@@ -876,8 +876,12 @@ impl LiteSVM {
     }
 
     /// Sets all information associated with the account of the provided pubkey.
+    ///
+    /// Changing the code in an upgradeable program's programdata account reloads the program,
+    /// so the two accounts can be set in any order. Returns an error, and changes nothing, if
+    /// the new code cannot be loaded.
     pub fn set_account(&mut self, address: Address, data: Account) -> Result<(), LiteSVMError> {
-        self.accounts.add_account(address, data.into())
+        self.accounts.set_account(address, data.into())
     }
 
     /// Sets the active stake for `vote_account` returned by
