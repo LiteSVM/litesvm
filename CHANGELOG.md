@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Reload an upgradeable program when `set_account` changes the code in its programdata account. Setting the program before its programdata used to leave it failing with `Program is not deployed`, and overwriting the programdata kept the old code running. `set_account` now returns an error, and changes nothing, if the new code cannot be loaded ([#499](https://github.com/LiteSVM/litesvm/pull/499)).
+
 ## [0.18.5] - 2026-12-22
 
 ### Changed
