@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Make repeated airdrops of the same amount to the same account succeed. The second one used to fail with `AlreadyProcessed` unless the blockhash was expired first ([#TBD](https://github.com/LiteSVM/litesvm/pull/TBD)).
+
 ## [1.6.5] - 2026-12-22
 
 ### Changed
