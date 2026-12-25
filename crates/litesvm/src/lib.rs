@@ -359,6 +359,7 @@ use {
     solana_keypair::Keypair,
     solana_last_restart_slot::LastRestartSlot,
     solana_loader_v3_interface::state::UpgradeableLoaderState,
+    solana_loader_v4_interface::state::LoaderV4State,
     solana_message::{Message, SanitizedMessage, VersionedMessage},
     solana_native_token::LAMPORTS_PER_SOL,
     solana_nonce::{
@@ -369,7 +370,7 @@ use {
     solana_program_runtime::{
         invoke_context::{BuiltinFunctionRegisterer, EnvironmentConfig, InvokeContext},
         loaded_programs::{ProgramRuntimeEnvironment, ProgramRuntimeEnvironments},
-        program_cache_entry::ProgramCacheEntry,
+        program_cache_entry::{ProgramCacheEntry, ProgramCacheEntryOwner},
         program_metrics::LoadProgramMetrics,
         solana_sbpf::program::BuiltinProgram,
     },
@@ -1404,6 +1405,9 @@ impl LiteSVM {
                 loaded_tx_data_size.size(),
             );
         }
+        let remove_executable_flag_checks = self
+            .feature_set
+            .is_active(&agave_feature_set::remove_accounts_executable_flag_checks::ID);
         let maybe_program_indices = tx
             .message()
             .instructions()
@@ -1421,7 +1425,10 @@ impl LiteSVM {
                     error!("Program account {program_id} not found.");
                     return Err(TransactionError::ProgramAccountNotFound);
                 }
-                if !program_account.executable() {
+                // Agave no longer checks the executable flag once
+                // `remove_accounts_executable_flag_checks` is active:
+                // https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/account_loader.rs#L604-L616
+                if !program_account.executable() && !remove_executable_flag_checks {
                     error!("Program account {program_id} is not executable.");
                     return Err(TransactionError::InvalidProgramForExecution);
                 }
@@ -1445,6 +1452,24 @@ impl LiteSVM {
             // Only the invocation inspect callback consumes the indices.
             #[cfg_attr(not(feature = "invocation-inspect-callback"), allow(unused_variables))]
             Ok(program_indices) => {
+                if remove_executable_flag_checks {
+                    // LiteSVM's persistent cache only loads executable accounts, but Agave
+                    // caches every transaction account that is a deployed program, whatever
+                    // its executable flag, so it can be called directly or through CPI:
+                    // https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/program_loader.rs#L242-L296
+                    let slot = self.accounts.sysvar_cache.get_clock().map_or(0, |c| c.slot);
+                    for (address, account) in &accounts {
+                        if account.executable() || !self.is_deployed_program(account) {
+                            continue;
+                        }
+                        let program = self.accounts.load_program(account).unwrap_or_else(|_| {
+                            let owner = ProgramCacheEntryOwner::try_from(account.owner())
+                                .expect("a deployed program is owned by a loader");
+                            ProgramCacheEntry::new_closed_tombstone(slot, owner)
+                        });
+                        program_cache_for_tx_batch.replenish(*address, Arc::new(program));
+                    }
+                }
                 let mut context = self.create_transaction_context(
                     compute_budget,
                     accounts,
@@ -1507,6 +1532,30 @@ impl LiteSVM {
                 }
             }
             Err(e) => ProcessedTransaction::failed(e, fee, payer_key, loaded_tx_data_size.size()),
+        }
+    }
+
+    /// Whether Agave would load `account` as a program: it skips a loader-owned
+    /// account whose deployment slot it cannot read, like a loader-v3 buffer:
+    /// https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/program_loader.rs#L198-L239
+    fn is_deployed_program(&self, account: &AccountSharedData) -> bool {
+        let owner = account.owner();
+        if bpf_loader::check_id(owner) || bpf_loader_deprecated::check_id(owner) {
+            !account.data().is_empty()
+        } else if bpf_loader_upgradeable::check_id(owner) {
+            programdata_address(account)
+                .and_then(|address| self.accounts.get_account_ref(&address))
+                .is_some_and(|programdata| {
+                    bpf_loader_upgradeable::check_id(programdata.owner())
+                        && matches!(
+                            UpgradeableLoaderState::deserialize_from(programdata.data()),
+                            Ok(UpgradeableLoaderState::ProgramData { .. })
+                        )
+                })
+        } else if loader_v4::check_id(owner) {
+            account.data().len() >= LoaderV4State::program_data_offset()
+        } else {
+            false
         }
     }
 

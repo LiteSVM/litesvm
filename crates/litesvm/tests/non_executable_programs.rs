@@ -1,0 +1,122 @@
+//! With `remove_accounts_executable_flag_checks` active, as on mainnet, Agave does not
+//! check the executable flag of a program account. It loads every transaction account
+//! that is a deployed program, and calling any other loader-owned account fails the
+//! instruction instead of the transaction.
+
+use {
+    agave_feature_set::remove_accounts_executable_flag_checks,
+    litesvm::{types::TransactionResult, LiteSVM},
+    solana_account::Account,
+    solana_address::Address,
+    solana_instruction::{error::InstructionError, Instruction},
+    solana_keypair::Keypair,
+    solana_message::Message,
+    solana_sdk_ids::{bpf_loader, bpf_loader_deprecated, bpf_loader_upgradeable},
+    solana_signer::Signer,
+    solana_transaction::Transaction,
+    solana_transaction_error::TransactionError,
+};
+
+const MEMO_V1_ELF: &[u8] = include_bytes!("../src/programs/elf/spl_memo-1.0.0.so");
+
+/// Sends a transaction that calls `program_id`, paid by a new account.
+fn call_program(
+    svm: &mut LiteSVM,
+    program_id: Address,
+    data: &[u8],
+) -> (Address, TransactionResult) {
+    let payer_keypair = Keypair::new();
+    let payer = payer_keypair.pubkey();
+    svm.airdrop(&payer, 1_000_000_000).unwrap();
+    let instruction = Instruction::new_with_bytes(program_id, data, vec![]);
+    let tx = Transaction::new(
+        &[&payer_keypair],
+        Message::new(&[instruction], Some(&payer)),
+        svm.latest_blockhash(),
+    );
+    (payer, svm.send_transaction(tx))
+}
+
+fn account(owner: Address, data: Vec<u8>) -> Account {
+    Account {
+        lamports: 1_000_000_000,
+        data,
+        owner,
+        executable: false,
+        rent_epoch: 0,
+    }
+}
+
+/// `UpgradeableLoaderState::Buffer { authority_address: None }`
+fn loader_v3_buffer() -> Account {
+    account(bpf_loader_upgradeable::id(), vec![1, 0, 0, 0, 0])
+}
+
+fn assert_unsupported_program(result: TransactionResult, log: &str) {
+    let err = result.unwrap_err();
+    assert_eq!(
+        err.err,
+        TransactionError::InstructionError(0, InstructionError::UnsupportedProgramId)
+    );
+    assert!(
+        err.meta.logs.iter().any(|line| line == log),
+        "{:?}",
+        err.meta.logs
+    );
+}
+
+#[test_log::test]
+fn calling_a_loader_v3_buffer_fails_the_instruction() {
+    let mut svm = LiteSVM::new();
+    let buffer = Address::new_unique();
+    svm.set_account(buffer, loader_v3_buffer()).unwrap();
+
+    let (payer, result) = call_program(&mut svm, buffer, &[]);
+    assert_unsupported_program(result, "Program is not cached");
+    assert_eq!(svm.get_balance(&payer).unwrap(), 1_000_000_000 - 5000);
+}
+
+#[test_log::test]
+fn calling_a_loader_v3_buffer_with_executable_flag_checks_fails_to_load() {
+    let mut feature_set = LiteSVM::mainnet_feature_set();
+    feature_set.deactivate(&remove_accounts_executable_flag_checks::id());
+    let mut svm = LiteSVM::new().with_feature_set(feature_set);
+    let buffer = Address::new_unique();
+    svm.set_account(buffer, loader_v3_buffer()).unwrap();
+
+    let (payer, result) = call_program(&mut svm, buffer, &[]);
+    assert_eq!(
+        result.unwrap_err().err,
+        TransactionError::InvalidProgramForExecution
+    );
+    assert_eq!(svm.get_balance(&payer).unwrap(), 1_000_000_000 - 5000);
+}
+
+#[test_log::test]
+fn calling_a_non_executable_program_runs_it() {
+    let mut svm = LiteSVM::new();
+    let memo = Address::new_unique();
+    svm.set_account(
+        memo,
+        account(bpf_loader_deprecated::id(), MEMO_V1_ELF.to_vec()),
+    )
+    .unwrap();
+
+    let (_, result) = call_program(&mut svm, memo, b"hello");
+    assert!(result
+        .unwrap()
+        .logs
+        .contains(&format!("Program {memo} success")));
+}
+
+#[test_log::test]
+fn calling_a_non_executable_program_with_an_invalid_elf_fails_the_instruction() {
+    // Agave loads it, fails to verify it, and caches a tombstone.
+    let mut svm = LiteSVM::new();
+    let program = Address::new_unique();
+    svm.set_account(program, account(bpf_loader::id(), vec![1, 2, 3]))
+        .unwrap();
+
+    let (_, result) = call_program(&mut svm, program, &[]);
+    assert_unsupported_program(result, "Program is not deployed");
+}
