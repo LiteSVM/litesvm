@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- With `remove_accounts_executable_flag_checks` active, as on mainnet, no longer reject a transaction at load with `InvalidProgramForExecution` because a program account is not executable, as Agave does. A loader-owned program now runs, also through CPI; an account that is not a deployed program, like a loader-v3 buffer, fails the instruction with `UnsupportedProgramId` ([#500](https://github.com/LiteSVM/litesvm/pull/500)).
+
 ## [0.18.5] - 2026-12-22
 
 ### Changed
