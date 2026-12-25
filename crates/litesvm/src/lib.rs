@@ -1044,6 +1044,9 @@ impl LiteSVM {
     }
 
     /// Airdrops the account with the lamports specified.
+    ///
+    /// Repeating an airdrop adds the lamports again. The repeated transaction has the same
+    /// signature, so it replaces the previous one in the transaction history.
     pub fn airdrop(&mut self, address: &Address, lamports: u64) -> TransactionResult {
         let payer = self.airdrop_keypair();
         let tx = VersionedTransaction::try_new(
@@ -1060,7 +1063,12 @@ impl LiteSVM {
         )
         .unwrap();
 
-        self.send_transaction(tx)
+        // Repeated airdrops build the same transaction, so turn off sigverify, which also
+        // rejects transactions that were already processed.
+        let sigverify = std::mem::replace(&mut self.sigverify, false);
+        let result = self.send_transaction(tx);
+        self.sigverify = sigverify;
+        result
     }
 
     /// Adds a builtin program to the test environment.
