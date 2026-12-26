@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add `addProgramWithUpgradeAuthority`, which adds a program under the upgradeable loader with an upgrade authority. `addProgram` and `addProgramFromFile` still leave the authority unset ([#502](https://github.com/LiteSVM/litesvm/pull/502)).
+
 ## [1.6.5] - 2026-12-22
 
 ### Changed
