@@ -1099,6 +1099,7 @@ impl LiteSVM {
         program_id: impl Into<Address>,
         program_bytes: &[u8],
         loader_id: &Address,
+        upgrade_authority_address: Option<Address>,
     ) -> Result<(), LiteSVMError> {
         let program_id = program_id.into();
         let current_slot = self
@@ -1120,7 +1121,7 @@ impl LiteSVM {
                 &mut programdata_data[..programdata_metadata_len],
                 &UpgradeableLoaderState::ProgramData {
                     slot: current_slot,
-                    upgrade_authority_address: None,
+                    upgrade_authority_address,
                 },
             )
             .expect("UpgradeableLoaderState::ProgramData serialization should never fail");
@@ -1198,7 +1199,35 @@ impl LiteSVM {
         program_id: impl Into<Address>,
         program_bytes: &[u8],
     ) -> Result<(), LiteSVMError> {
-        self.add_program_internal::<false>(program_id, program_bytes, &bpf_loader_upgradeable::id())
+        self.add_program_internal::<false>(
+            program_id,
+            program_bytes,
+            &bpf_loader_upgradeable::id(),
+            None,
+        )
+    }
+
+    /// Adds an SBF program owned by `BPFLoaderUpgradeable` with the given upgrade authority.
+    ///
+    /// [`add_program`](LiteSVM::add_program) leaves the upgrade authority unset, which makes the
+    /// program immutable. Use this method to test instructions that check the upgrade authority,
+    /// or to upgrade or close the program.
+    ///
+    /// As on a cluster, the program cannot be upgraded or closed in the slot it was added in, so
+    /// call [`warp_to_slot`](LiteSVM::warp_to_slot) first. The default feature set also rejects
+    /// upgrades to programs built for SBPF v0, v1 or v2.
+    pub fn add_program_with_upgrade_authority(
+        &mut self,
+        program_id: impl Into<Address>,
+        program_bytes: &[u8],
+        upgrade_authority: impl Into<Address>,
+    ) -> Result<(), LiteSVMError> {
+        self.add_program_internal::<false>(
+            program_id,
+            program_bytes,
+            &bpf_loader_upgradeable::id(),
+            Some(upgrade_authority.into()),
+        )
     }
 
     /// Adds an SBF program with a specific loader to match mainnet CU behavior.
@@ -1211,7 +1240,7 @@ impl LiteSVM {
         program_bytes: &[u8],
         loader_id: Address,
     ) -> Result<(), LiteSVMError> {
-        self.add_program_internal::<false>(program_id, program_bytes, &loader_id)
+        self.add_program_internal::<false>(program_id, program_bytes, &loader_id, None)
     }
 
     /// Adds an SBF program that is known-good and already verified.
@@ -1221,7 +1250,7 @@ impl LiteSVM {
         program_bytes: &[u8],
         loader_id: &Address,
     ) -> Result<(), LiteSVMError> {
-        self.add_program_internal::<true>(program_id, program_bytes, loader_id)
+        self.add_program_internal::<true>(program_id, program_bytes, loader_id, None)
     }
 
     fn create_transaction_context(

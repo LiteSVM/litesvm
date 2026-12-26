@@ -1,4 +1,5 @@
 use {
+    agave_feature_set::{disable_sbpf_v0_v1_v2_deployment, FeatureSet},
     litesvm::LiteSVM,
     solana_account::Account,
     solana_address::{address, Address},
@@ -6,7 +7,8 @@ use {
     solana_instruction::{account_meta::AccountMeta, error::InstructionError, Instruction},
     solana_keypair::Keypair,
     solana_loader_v3_interface::{
-        get_program_data_address, instruction::UpgradeableLoaderInstruction,
+        get_program_data_address,
+        instruction::{upgrade, UpgradeableLoaderInstruction},
         state::UpgradeableLoaderState,
     },
     solana_message::Message,
@@ -24,34 +26,6 @@ fn read_counter_program() -> Vec<u8> {
     let mut so_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     so_path.push("test_programs/target/deploy/counter.so");
     std::fs::read(so_path).unwrap()
-}
-
-fn set_program_upgrade_authority(
-    svm: &mut LiteSVM,
-    program_id: Address,
-    authority: Address,
-) -> Address {
-    let programdata_address = get_program_data_address(&program_id);
-    let mut programdata_account = svm.get_account(&programdata_address).unwrap();
-    let metadata_len = UpgradeableLoaderState::size_of_programdata_metadata();
-    let metadata =
-        UpgradeableLoaderState::deserialize(&programdata_account.data[..metadata_len]).unwrap();
-    let slot = match metadata {
-        UpgradeableLoaderState::ProgramData { slot, .. } => slot,
-        other => panic!("expected ProgramData account, got {other:?}"),
-    };
-
-    let mut data = UpgradeableLoaderState::serialize(&UpgradeableLoaderState::ProgramData {
-        slot,
-        upgrade_authority_address: Some(authority),
-    })
-    .unwrap();
-    data.extend_from_slice(&programdata_account.data[metadata_len..]);
-    programdata_account.data = data;
-
-    svm.set_account(programdata_address, programdata_account)
-        .unwrap();
-    programdata_address
 }
 
 fn invoke_counter(
@@ -120,10 +94,9 @@ fn closed_upgradeable_program_cannot_be_invoked() {
             let authority = authority_kp.pubkey();
             let mut svm = LiteSVM::new();
             svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
-            svm.add_program(program_id, &read_counter_program())
+            svm.add_program_with_upgrade_authority(program_id, &read_counter_program(), authority)
                 .unwrap();
-            let programdata_address =
-                set_program_upgrade_authority(&mut svm, program_id, authority);
+            let programdata_address = get_program_data_address(&program_id);
             let current_slot = svm.get_sysvar::<Clock>().slot;
             svm.warp_to_slot(current_slot + 1);
 
@@ -185,10 +158,10 @@ fn close_upgradeable_program_keeps_vm_usable() {
 
     let mut svm = LiteSVM::new();
     svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
-    svm.add_program(program_id, &read_counter_program())
+    svm.add_program_with_upgrade_authority(program_id, &read_counter_program(), authority)
         .unwrap();
 
-    let programdata_address = set_program_upgrade_authority(&mut svm, program_id, authority);
+    let programdata_address = get_program_data_address(&program_id);
     let original_program_account = svm.get_account(&program_id).unwrap();
     let original_programdata_account = svm.get_account(&programdata_address).unwrap();
 
@@ -236,4 +209,100 @@ fn close_upgradeable_program_keeps_vm_usable() {
             2u32.to_le_bytes().to_vec()
         );
     }
+}
+
+fn programdata_metadata(svm: &LiteSVM, program_id: Address) -> UpgradeableLoaderState {
+    let programdata = svm
+        .get_account(&get_program_data_address(&program_id))
+        .unwrap();
+    let metadata_len = UpgradeableLoaderState::size_of_programdata_metadata();
+    UpgradeableLoaderState::deserialize(&programdata.data[..metadata_len]).unwrap()
+}
+
+#[test_log::test]
+fn only_a_program_with_an_upgrade_authority_can_be_upgraded() {
+    let mut feature_set = FeatureSet::all_enabled();
+    // The counter program may be built for an older SBPF version; keep its deployment allowed.
+    feature_set.deactivate(&disable_sbpf_v0_v1_v2_deployment::id());
+    let mut svm = LiteSVM::new().with_feature_set(feature_set).with_builtins();
+    let authority_kp = Keypair::new();
+    let authority = authority_kp.pubkey();
+    svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
+
+    let program_bytes = read_counter_program();
+    let upgradeable_id = Address::new_unique();
+    let immutable_id = Address::new_unique();
+    svm.add_program_with_upgrade_authority(upgradeable_id, &program_bytes, authority)
+        .unwrap();
+    svm.add_program(immutable_id, &program_bytes).unwrap();
+    let slot = svm.get_sysvar::<Clock>().slot;
+    assert_eq!(
+        programdata_metadata(&svm, upgradeable_id),
+        UpgradeableLoaderState::ProgramData {
+            slot,
+            upgrade_authority_address: Some(authority),
+        }
+    );
+    assert_eq!(
+        programdata_metadata(&svm, immutable_id),
+        UpgradeableLoaderState::ProgramData {
+            slot,
+            upgrade_authority_address: None,
+        }
+    );
+
+    let buffer_address = Address::new_unique();
+    let mut buffer_data = UpgradeableLoaderState::serialize(&UpgradeableLoaderState::Buffer {
+        authority_address: Some(authority),
+    })
+    .unwrap();
+    buffer_data.extend_from_slice(&program_bytes);
+    svm.set_account(
+        buffer_address,
+        Account {
+            lamports: svm.minimum_balance_for_rent_exemption(buffer_data.len()),
+            data: buffer_data,
+            owner: bpf_loader_upgradeable::id(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    svm.warp_to_slot(slot + 1);
+    assert_eq!(
+        send(
+            &mut svm,
+            &authority_kp,
+            &[upgrade(
+                &immutable_id,
+                &buffer_address,
+                &authority,
+                &authority,
+                true,
+            )]
+        ),
+        Err(TransactionError::InstructionError(
+            0,
+            InstructionError::Immutable
+        ))
+    );
+    send(
+        &mut svm,
+        &authority_kp,
+        &[upgrade(
+            &upgradeable_id,
+            &buffer_address,
+            &authority,
+            &authority,
+            true,
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        programdata_metadata(&svm, upgradeable_id),
+        UpgradeableLoaderState::ProgramData {
+            slot: slot + 1,
+            upgrade_authority_address: Some(authority),
+        }
+    );
 }

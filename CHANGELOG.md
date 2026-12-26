@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add `add_program_with_upgrade_authority`, which adds a program under the upgradeable loader with an upgrade authority, so tests can cover instructions that check the authority and can upgrade or close the program. `add_program` still leaves the authority unset ([#502](https://github.com/LiteSVM/litesvm/pull/502)).
+
 ## [0.18.5] - 2026-12-22
 
 ### Changed
