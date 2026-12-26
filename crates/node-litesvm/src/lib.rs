@@ -370,6 +370,31 @@ impl LiteSvm {
     }
 
     #[napi]
+    /// Adds an SBF program with the given upgrade authority.
+    pub fn add_program_with_upgrade_authority(
+        &mut self,
+        env: Env,
+        program_id: &[u8],
+        program_bytes: &[u8],
+        upgrade_authority: &[u8],
+    ) -> Result<()> {
+        self.0
+            .add_program_with_upgrade_authority(
+                convert_pubkey(program_id),
+                program_bytes,
+                convert_pubkey(upgrade_authority),
+            )
+            .map_err(|e| {
+                Error::new(
+                    Status::GenericFailure,
+                    format!("Failed to add program: {e}"),
+                )
+            })?;
+        self.charge(&env, program_bytes.len() as i64);
+        Ok(())
+    }
+
+    #[napi]
     /// Adds an SBF program with a specific loader.
     pub fn add_program_with_loader(
         &mut self,

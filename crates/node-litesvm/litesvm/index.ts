@@ -427,6 +427,26 @@ export class LiteSVM {
 	}
 
 	/**
+	 * Adds an SBF program with the given upgrade authority.
+	 *
+	 * `addProgram` leaves the upgrade authority unset, which makes the program immutable.
+	 * @param programId - The program ID.
+	 * @param programBytes - The raw bytes of the compiled program.
+	 * @param upgradeAuthority - The address allowed to upgrade or close the program.
+	 */
+	addProgramWithUpgradeAuthority(
+		programId: Address,
+		programBytes: Uint8Array,
+		upgradeAuthority: Address,
+	) {
+		return this.inner.addProgramWithUpgradeAuthority(
+			getAddressCodec().encode(programId) as Uint8Array,
+			programBytes,
+			getAddressCodec().encode(upgradeAuthority) as Uint8Array,
+		);
+	}
+
+	/**
 	 * Adds an SBF program with a specific loader.
 	 * @param programId - The program ID.
 	 * @param programBytes - The raw bytes of the compiled program.

@@ -20,6 +20,9 @@ from the Solana Program Library that just does some logging:
 
 <<< @/../tests/splLogging.test.ts
 
+Programs added this way have no upgrade authority. If your program checks its upgrade authority,
+for example in an `initialize` instruction, use `addProgramWithUpgradeAuthority` instead.
+
 ## Time travel
 
 Many programs rely on the `Clock` sysvar: for example, a mint that doesn't become available until after
