@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Leave the accounts unchanged when `add_program` fails to load a program. The program that failed used to be written anyway, so a later airdrop to its address panicked and a snapshot taken after the failure could not be restored ([#503](https://github.com/LiteSVM/litesvm/pull/503)).
+
 ## [0.18.5] - 2026-12-22
 
 ### Changed
