@@ -1108,7 +1108,7 @@ impl LiteSVM {
             .unwrap_or_default()
             .slot;
 
-        if bpf_loader_upgradeable::check_id(loader_id) {
+        let accounts = if bpf_loader_upgradeable::check_id(loader_id) {
             let (programdata_address, _bump) =
                 Address::find_program_address(&[program_id.as_ref()], loader_id);
 
@@ -1144,10 +1144,10 @@ impl LiteSVM {
             program_account.set_executable(true);
             program_account.set_data_from_slice(&program_account_data);
 
-            self.accounts
-                .add_account_no_checks(programdata_address, programdata_account);
-            self.accounts
-                .add_account_no_checks(program_id, program_account);
+            vec![
+                (programdata_address, programdata_account),
+                (program_id, program_account),
+            ]
         } else if bpf_loader::check_id(loader_id) || bpf_loader_deprecated::check_id(loader_id) {
             let program_len = program_bytes.len();
             let lamports = self.minimum_balance_for_rent_exemption(program_len);
@@ -1155,12 +1155,12 @@ impl LiteSVM {
             account.set_executable(true);
             account.set_data_from_slice(program_bytes);
 
-            self.accounts.add_account_no_checks(program_id, account);
+            vec![(program_id, account)]
         } else {
             return Err(LiteSVMError::InvalidLoader(format!(
                 "Unsupported loader: {loader_id}"
             )));
-        }
+        };
 
         let program_runtime_for_deployment =
             self.accounts.environments.get_env_for_deployment().clone();
@@ -1183,6 +1183,10 @@ impl LiteSVM {
         }
         .map_err(|e| LiteSVMError::ProgramLoad(e.to_string()))?;
 
+        // Only write the accounts once the program has loaded, so a failure changes nothing.
+        for (address, account) in accounts {
+            self.accounts.add_account_no_checks(address, account);
+        }
         self.accounts
             .programs_cache
             .replenish(program_id, Arc::new(loaded_program));
