@@ -55,4 +55,4 @@ jobs:
           body: |
             Regenerate mainnet feature IDs and activation slots with `just update-features`.
 
-            Run CI before merging: pull requests created with `GITHUB_TOKEN` do not trigger pull request workflows automatically.
+            Approve the CI runs before merging: workflows on pull requests created with `GITHUB_TOKEN` wait for approval.

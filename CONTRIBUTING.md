@@ -6,34 +6,35 @@ PRs are squash-merged, and [release-please](https://github.com/googleapis/releas
 
 | Title | Rust crates (0.x) | Node package |
 | --- | --- | --- |
-| `fix:`, `perf:` | patch | patch |
+| `fix:`, `perf:`, `revert:` | patch | patch |
 | `feat:` | minor | minor |
-| `feat!:`, `fix!:` | minor | major |
+| Any type with `!`, such as `feat!:` or `refactor!:` | minor | major |
 | `chore:`, `docs:`, `refactor:`, `test:`, `build:`, `ci:` | no release | no release |
 
 Choose the type by its effect on users. A dependency update that users should receive, such as a new Agave version, needs `fix:` or `feat:`; with `chore:` it isn't released.
 
+The squash commit body counts too: a `BREAKING CHANGE:` footer there makes a breaking release, whatever the title says.
+
 ## Which packages are released
 
 - **Rust crates** are released together, for any change outside `crates/node-litesvm`.
-- **The Node package** is released for changes to `crates/node-litesvm`, `crates/litesvm` or `crates/persistence`, except their tests, benches and docs.
+- **The Node package** is released for changes to `crates/node-litesvm`, `crates/litesvm` or `crates/persistence`, except their tests, test programs, benches and docs.
 
 ### Releasing Node after a root-only dependency change
 
-The npm binary includes the workspace's Rust dependencies, but a PR that only changes the root `Cargo.toml` or `Cargo.lock` doesn't release Node. To release it, merge a second PR that **only changes files in `crates/node-litesvm`**, and end its squash commit message with the next Node version:
-
-```
-fix: update Rust dependencies
-
-Release-As: 1.6.6
-```
-
-Don't put this footer on a commit that changes files outside `crates/node-litesvm`: it would set the Rust version too.
+The npm binary includes the workspace's Rust dependencies, but a PR that only changes the root `Cargo.toml` or `Cargo.lock` doesn't release Node. To release it, also change a file in `crates/node-litesvm` that isn't a test or docs, such as its `README.md`, in the same PR or a later one titled `fix:` or `feat:`.
 
 ## Releasing
 
-1. Every push to `master` updates the open release PR with the next versions and changelogs. If its CI runs are waiting for approval, approve them from the PR.
+1. After a push to `master`, release-please opens or updates the release PR if there is something new to release. If its CI runs are waiting for approval, approve them from the PR.
 2. For a new Rust minor version, update the `litesvm@0.x` version in `README.md`.
 3. Merge the release PR. The Release workflow creates the tags and GitHub releases, then publishes to crates.io and npm.
 
-If publishing fails after a tag was created, run the **Release** workflow from `master` with that tag (for example `v0.18.6` or `node-v1.6.6`) as its input. It publishes from the tagged commit and skips versions that are already published. "Re-run failed jobs" also works; "Re-run all jobs" doesn't, because the release already exists. npm refuses to publish a stable version older than the current `latest`, so recover a failed Node release before shipping the next one.
+### Recovering a failed release
+
+- **A publish or build job failed:** use "Re-run failed jobs", or run the **Release** workflow from `master` with the tag (for example `v0.18.6` or `node-v1.6.6`) as its input. It publishes from the tagged commit and skips versions that are already published.
+- **"Tag releases" failed:** re-run it to create any missing tags. If the re-run fails with `already_exists`, all the tags exist. Then run the workflow with each tag that isn't on crates.io or npm yet.
+
+For a run started by a push, "Re-run all jobs" doesn't publish tags that already exist. The workflow can't publish tags older than itself (`v0.18.5`, `node-v1.6.5` and earlier).
+
+npm refuses to publish a stable version older than the current `latest`, so recover a failed Node release before shipping the next one.

@@ -32,8 +32,8 @@ jobs:
       pull-requests: write
     # Each ref is empty when that package has nothing to publish.
     outputs:
-      rust-ref: ${{ steps.refs.outputs.rust }}
-      node-ref: ${{ steps.refs.outputs.node }}
+      rust-ref: ${{ steps.manual.outputs.rust || steps.release-please.outputs.sha }}
+      node-ref: ${{ steps.manual.outputs.node || steps.release-please.outputs['crates--sha'] }}
     steps:
       # Optional. CI runs on pull requests opened with GITHUB_TOKEN wait for
       # someone with write access to approve them; the App token avoids that.
@@ -57,21 +57,39 @@ jobs:
           manifest-file: .release-please-manifest.json
           skip-github-pull-request: true
 
-      - name: Select refs to publish
-        id: refs
+      # Only manual runs check the tag. After release-please has published one, a
+      # failure here would skip publishing, and a re-run wouldn't retry it.
+      - name: Checkout master and all tags
+        if: inputs.tag != ''
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag to publish
+        id: manual
+        if: inputs.tag != ''
         env:
           TAG: ${{ inputs.tag }}
-          RUST_SHA: ${{ steps.release-please.outputs.sha }}
-          NODE_SHA: ${{ steps.release-please.outputs['crates--sha'] }}
         run: |
-          case "$TAG" in
-            '') rust="$RUST_SHA" node="$NODE_SHA" ;;
-            node-v[0-9]*) rust='' node="refs/tags/$TAG" ;;
-            v[0-9]*) rust="refs/tags/$TAG" node='' ;;
-            *) echo "::error::Expected a tag like v0.18.6 or node-v1.6.6, got '$TAG'"; exit 1 ;;
-          esac
-          echo "rust=$rust" >> "$GITHUB_OUTPUT"
-          echo "node=$node" >> "$GITHUB_OUTPUT"
+          fail() { echo "::error::$1"; exit 1; }
+
+          commit="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}")" ||
+            fail "Tag '$TAG' doesn't exist"
+          git merge-base --is-ancestor "$commit" HEAD || fail "$TAG isn't on master"
+          git cat-file -e "$commit:.release-please-manifest.json" ||
+            fail "$TAG is older than this workflow, which can't publish it"
+
+          if [[ "$TAG" == node-* ]]; then
+            package=node
+            expected="node-v$(git show "$commit:crates/node-litesvm/package.json" | jq -r .version)"
+          else
+            package=rust
+            expected="v$(git show "$commit:Cargo.toml" | python3 -c 'import sys, tomllib; print(tomllib.load(sys.stdin.buffer)["workspace"]["package"]["version"])')"
+          fi
+          [[ "$TAG" == "$expected" ]] || fail "$TAG points to a commit whose version is $expected"
+          echo "$package=$commit" >> "$GITHUB_OUTPUT"
 
   # Runs after the tags exist, because release-please won't open a new release
   # PR while a merged one is still untagged.
