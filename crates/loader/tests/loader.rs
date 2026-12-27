@@ -63,6 +63,11 @@ fn hello_world_with_deploy_upgradeable() {
     let program_keypair = Keypair::new();
     deploy_upgradeable_program(&mut svm, &payer_kp, &program_keypair, program_bytes).unwrap();
     let program_id = program_keypair.pubkey();
+    let program_account = svm.get_account(&program_id).unwrap();
+    assert_eq!(
+        program_account.lamports,
+        svm.minimum_balance_for_rent_exemption(program_account.data.len())
+    );
     let instruction =
         Instruction::new_with_bytes(program_id, &[], vec![AccountMeta::new(payer_pk, true)]);
     let message = Message::new(&[instruction], Some(&payer_pk));
