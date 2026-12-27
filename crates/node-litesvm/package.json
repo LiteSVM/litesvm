@@ -8,6 +8,7 @@
 	],
 	"napi": {
 		"binaryName": "litesvm",
+		"constEnum": false,
 		"targets": [
 			"x86_64-apple-darwin",
 			"x86_64-unknown-linux-gnu",
