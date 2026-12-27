@@ -1958,7 +1958,9 @@ impl LiteSVM {
     }
 
     #[cfg(feature = "persistence-internal")]
-    pub fn transaction_history_entries(&self) -> &IndexMap<Signature, TransactionResult> {
+    pub fn transaction_history_entries(
+        &self,
+    ) -> &indexmap::map::Slice<Signature, TransactionResult> {
         self.history.entries()
     }
 

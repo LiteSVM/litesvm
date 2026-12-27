@@ -42,3 +42,32 @@ fn configured_capacity_survives_empty_and_populated_snapshots() {
         }
     }
 }
+
+#[test]
+fn snapshots_leave_out_evicted_transactions() {
+    let payer = Keypair::new();
+    let recipient = Address::new_unique();
+    let mut svm = LiteSVM::new().with_transaction_history(0);
+    svm.airdrop(&payer.pubkey(), 10_000_000).unwrap();
+    svm.airdrop(&recipient, 1_000_000).unwrap();
+    svm = svm.with_transaction_history(4);
+    let mut signatures = Vec::new();
+    for amount in 1..=6 {
+        let tx = Transaction::new_signed_with_payer(
+            &[transfer(&payer.pubkey(), &recipient, amount)],
+            Some(&payer.pubkey()),
+            &[&payer],
+            svm.latest_blockhash(),
+        );
+        signatures.push(svm.send_transaction(tx).unwrap().signature);
+    }
+    let restored = from_bytes(&to_bytes(&svm).unwrap())
+        .unwrap()
+        .with_transaction_history(32);
+    let kept: Vec<_> = restored
+        .transaction_history_entries()
+        .keys()
+        .copied()
+        .collect();
+    assert_eq!(kept, signatures[2..]);
+}
