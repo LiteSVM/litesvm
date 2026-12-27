@@ -135,6 +135,8 @@ See the [anchor-litesvm testing guide](https://solana.com/docs/tools/litesvm/add
 
 ### 🛠️ Developing litesvm
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for PR title rules and the release process.
+
 #### Run the tests
 
 Install [Agave CLI v4.3.2](https://github.com/anza-xyz/agave/releases/tag/v4.3.2), the version used in CI. The tests in this repo use some test programs you need to build first:
