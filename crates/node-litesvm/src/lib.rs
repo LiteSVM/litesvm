@@ -30,7 +30,7 @@ use {
         LiteSVM as LiteSVMOriginal,
     },
     litesvm_persistence::PersistenceError,
-    napi::bindgen_prelude::*,
+    napi::{bindgen_prelude::*, Property},
     solana_clock::Clock as ClockOriginal,
     solana_epoch_rewards::EpochRewards as EpochRewardsOriginal,
     solana_epoch_schedule::EpochSchedule as EpochScheduleOriginal,
@@ -83,7 +83,7 @@ macro_rules! to_string_js {
 /// napi-rs maps enum names to numbers. The generated types also promise a name for a number
 /// (`TransactionErrorFieldless[6]`), so add that lookup.
 #[napi(module_exports)]
-pub fn add_enum_names(exports: Object) -> Result<()> {
+pub fn add_enum_names(env: Env, exports: Object) -> Result<()> {
     for name in [
         "InstructionErrorFieldless",
         "SlotHistoryCheck",
@@ -93,10 +93,18 @@ pub fn add_enum_names(exports: Object) -> Result<()> {
         let mut keys = Object::keys(&members)?;
         // The keys include what a program has added to `Object.prototype`.
         keys.retain(|key| members.has_own_property(key).unwrap_or(false));
-        for member in keys {
-            let value: u32 = members.get_named_property(&member)?;
-            members.set(value.to_string(), member)?;
-        }
+        let properties = keys
+            .into_iter()
+            .map(|member| {
+                let value: u32 = members.get_named_property(&member)?;
+                Property::new()
+                    .with_utf8_name(&value.to_string())?
+                    .with_napi_value(&env, member)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        // Define own properties rather than assigning, so properties on `Object.prototype`
+        // cannot intercept or block them.
+        members.define_properties(&properties)?;
     }
     Ok(())
 }

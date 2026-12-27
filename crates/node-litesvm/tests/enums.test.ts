@@ -27,8 +27,22 @@ test("enums map names to numbers and back at run time", () => {
 	}
 });
 
-test("the addon loads in a program that extends Object.prototype", () => {
+test("the addon loads in a program that extends Object.prototype", async (t) => {
 	const path = JSON.stringify(require.resolve("internal"));
-	const program = `Object.prototype.helper = () => {}; require(${path});`;
-	execFileSync(process.execPath, ["-e", program], { stdio: "pipe" });
+	for (const [name, setup] of [
+		["method", "Object.prototype.helper = () => {};"],
+		[
+			"read-only numeric key",
+			'Object.defineProperty(Object.prototype, "52", { value: "polluted", writable: false, configurable: true });',
+		],
+		[
+			"throwing numeric setter",
+			'Object.defineProperty(Object.prototype, "52", { set() { throw new Error("setter"); }, configurable: true });',
+		],
+	]) {
+		await t.test(name, () => {
+			const program = `const assert = require("node:assert/strict"); ${setup} assert.strictEqual(require(${path}).InstructionErrorFieldless[52], "BorshIoError");`;
+			execFileSync(process.execPath, ["-e", program], { stdio: "pipe" });
+		});
+	}
 });
