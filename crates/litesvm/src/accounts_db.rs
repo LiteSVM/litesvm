@@ -123,11 +123,12 @@ impl AccountsDb {
         self.inner.insert(pubkey, account);
     }
 
+    /// Returns the previous account at `pubkey`.
     pub(crate) fn add_account(
         &mut self,
         pubkey: Address,
         account: AccountSharedData,
-    ) -> Result<(), LiteSVMError> {
+    ) -> Result<Option<AccountSharedData>, LiteSVMError> {
         if account.executable()
             && pubkey != Address::default()
             && account.owner() != &native_loader::ID
@@ -154,12 +155,11 @@ impl AccountsDb {
             }
             self.maybe_handle_sysvar_account(pubkey, &account)?;
         }
-        if account.lamports() == 0 {
-            self.inner.remove(&pubkey);
+        Ok(if account.lamports() == 0 {
+            self.inner.remove(&pubkey)
         } else {
-            self.add_account_no_checks(pubkey, account);
-        }
-        Ok(())
+            self.inner.insert(pubkey, account)
+        })
     }
 
     /// Like [`Self::add_account`], but when `pubkey` is a programdata account whose code
@@ -173,8 +173,16 @@ impl AccountsDb {
         pubkey: Address,
         account: AccountSharedData,
     ) -> Result<(), LiteSVMError> {
-        let previous = self.get_account(&pubkey);
-        self.add_account(pubkey, account)?;
+        let owned_by_loader = bpf_loader_upgradeable::check_id(account.owner());
+        let previous = self.add_account(pubkey, account)?;
+        // Skip the checks below for most accounts, which are not programdata before or after.
+        if !owned_by_loader
+            && !previous
+                .as_ref()
+                .is_some_and(|previous| bpf_loader_upgradeable::check_id(previous.owner()))
+        {
+            return Ok(());
+        }
         let current = self.get_account_ref(&pubkey);
         if previous.as_ref().and_then(programdata_code) == current.and_then(programdata_code) {
             return Ok(());
