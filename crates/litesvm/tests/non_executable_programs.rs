@@ -11,13 +11,19 @@ use {
     solana_instruction::{error::InstructionError, Instruction},
     solana_keypair::Keypair,
     solana_message::Message,
+    solana_program_pack::Pack,
     solana_sdk_ids::{bpf_loader, bpf_loader_deprecated, bpf_loader_upgradeable},
     solana_signer::Signer,
     solana_transaction::Transaction,
     solana_transaction_error::TransactionError,
+    spl_associated_token_account_interface::{
+        address::get_associated_token_address, instruction::create_associated_token_account,
+    },
+    spl_token_interface::state::{Account as TokenAccount, Mint},
 };
 
 const MEMO_V1_ELF: &[u8] = include_bytes!("../src/programs/elf/spl_memo-1.0.0.so");
+const MEMO_V4_ELF: &[u8] = include_bytes!("../src/programs/elf/spl_memo-4.0.0.so");
 
 /// Sends a transaction that calls `program_id`, paid by a new account.
 fn call_program(
@@ -119,4 +125,80 @@ fn calling_a_non_executable_program_with_an_invalid_elf_fails_the_instruction() 
 
     let (_, result) = call_program(&mut svm, program, &[]);
     assert_unsupported_program(result, "Program is not deployed");
+}
+
+#[test_log::test]
+fn calling_a_non_executable_loader_v3_program_directly_runs_it() {
+    let mut svm = LiteSVM::new();
+    let memo = Address::new_unique();
+    svm.add_program(memo, MEMO_V4_ELF).unwrap();
+
+    let mut program = svm.get_account(&memo).unwrap();
+    program.executable = false;
+    svm.set_account(memo, program).unwrap();
+
+    let program = svm.get_account(&memo).unwrap();
+    assert_eq!(program.owner, bpf_loader_upgradeable::id());
+    assert!(!program.executable);
+
+    let (_, result) = call_program(&mut svm, memo, b"hello");
+    assert!(result
+        .unwrap()
+        .logs
+        .contains(&format!("Program {memo} success")));
+}
+
+#[test_log::test]
+fn calling_a_non_executable_loader_v3_program_via_cpi_runs_it() {
+    let mut svm = LiteSVM::new();
+
+    let mut token_program = svm.get_account(&spl_token_interface::ID).unwrap();
+    token_program.executable = false;
+    svm.set_account(spl_token_interface::ID, token_program)
+        .unwrap();
+
+    let token_program = svm.get_account(&spl_token_interface::ID).unwrap();
+    assert_eq!(token_program.owner, bpf_loader_upgradeable::id());
+    assert!(!token_program.executable);
+
+    let mint = Address::new_unique();
+    let mut mint_data = vec![0u8; Mint::LEN];
+    Mint::pack(
+        Mint {
+            is_initialized: true,
+            ..Mint::default()
+        },
+        &mut mint_data,
+    )
+    .unwrap();
+    svm.set_account(
+        mint,
+        Account {
+            lamports: svm.minimum_balance_for_rent_exemption(Mint::LEN),
+            data: mint_data,
+            owner: spl_token_interface::ID,
+            executable: false,
+            rent_epoch: 0,
+        },
+    )
+    .unwrap();
+
+    let payer_keypair = Keypair::new();
+    let payer = payer_keypair.pubkey();
+    svm.airdrop(&payer, 1_000_000_000).unwrap();
+
+    let ix = create_associated_token_account(&payer, &payer, &mint, &spl_token_interface::ID);
+    let tx = Transaction::new(
+        &[&payer_keypair],
+        Message::new(&[ix], Some(&payer)),
+        svm.latest_blockhash(),
+    );
+    svm.send_transaction(tx).unwrap();
+
+    let ata = get_associated_token_address(&payer, &mint);
+    let ata_account = svm.get_account(&ata).unwrap();
+    assert_eq!(ata_account.owner, spl_token_interface::ID);
+    let token_account = TokenAccount::unpack(&ata_account.data).unwrap();
+    assert_eq!(token_account.mint, mint);
+    assert_eq!(token_account.owner, payer);
 }
