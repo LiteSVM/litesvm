@@ -1,5 +1,20 @@
 # LiteSVM (NodeJS) Changelog
 
+## [1.6.6](https://github.com/LiteSVM/litesvm/compare/node-v1.6.5...node-v1.6.6) (2026-12-28)
+
+
+### Bug Fixes
+
+* call non-executable program accounts as Agave does ([#500](https://github.com/LiteSVM/litesvm/issues/500)) ([5bb2a83](https://github.com/LiteSVM/litesvm/commit/5bb2a83b27b913163609e61605c595d9d10e8e98))
+* keep accounts unchanged when add_program fails ([#503](https://github.com/LiteSVM/litesvm/issues/503)) ([aa65f75](https://github.com/LiteSVM/litesvm/commit/aa65f75791ce65b0a542774bfdde796c2f9aedb2))
+* make repeated airdrops succeed ([#501](https://github.com/LiteSVM/litesvm/issues/501)) ([0109b26](https://github.com/LiteSVM/litesvm/commit/0109b26b57f37fddccc867e3c8d0858048dbb082))
+* **node:** make enum members available at run time ([#497](https://github.com/LiteSVM/litesvm/issues/497)) ([c714de4](https://github.com/LiteSVM/litesvm/commit/c714de464b1ca82593d10a8c57f0d7d93a686671))
+
+
+### Performance
+
+* make transaction history eviction amortized O(1) ([#504](https://github.com/LiteSVM/litesvm/issues/504)) ([0fde38c](https://github.com/LiteSVM/litesvm/commit/0fde38c6e4e73732c3479f17c3d9483181f5574f))
+
 ## [1.6.5] - 2026-12-22
 
 ### Changed
