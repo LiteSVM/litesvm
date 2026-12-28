@@ -36,6 +36,8 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
 
+      # Keep this check: `cargo build-sbf -- --locked` updates a stale lockfile
+      # before the inner cargo build sees `--locked`.
       - name: Check test program lockfile
         working-directory: crates/litesvm/test_programs
         run: cargo metadata --locked --format-version 1 > /dev/null
@@ -69,7 +71,7 @@ jobs:
           git archive HEAD^1 | tar -x -C "$base"
           count_dependencies() {
             cargo tree --locked -p litesvm --target all --edges normal,build --prefix none "$@" |
-              awk '$1 != "litesvm" {print $1, $2}' | sort -u | wc -l
+              awk 'NR == 1 { root = $0; next } { sub(/ \(\*\)$/, "") } NF && $0 != root' | sort -u | wc -l
           }
           for features in default all; do
             flags=()
