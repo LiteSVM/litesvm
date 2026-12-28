@@ -61,13 +61,17 @@ fn snapshots_leave_out_evicted_transactions() {
         );
         signatures.push(svm.send_transaction(tx).unwrap().signature);
     }
+    let live = svm.transaction_history_entries();
+    assert_eq!(live.keys().copied().collect::<Vec<_>>(), signatures[2..]);
+    assert!(live.get(&signatures[1]).is_none());
+    assert!(live.get(&signatures[2]).is_some());
+
     let restored = from_bytes(&to_bytes(&svm).unwrap())
         .unwrap()
         .with_transaction_history(32);
-    let kept: Vec<_> = restored
-        .transaction_history_entries()
-        .keys()
-        .copied()
-        .collect();
+    let restored_entries = restored.transaction_history_entries();
+    let kept: Vec<_> = restored_entries.keys().copied().collect();
     assert_eq!(kept, signatures[2..]);
+    assert!(restored_entries.get(&signatures[1]).is_none());
+    assert!(restored_entries.get(&signatures[2]).is_some());
 }
