@@ -17,12 +17,12 @@ agave-reserved-account-keys = "~4.3.2"
 solana-syscalls = "~4.3.2"
 ansi_term = "0.12"
 bv = "0.11.1"
-criterion = "0.8.2"
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 ed25519-dalek = "2.2.0"
 hashbrown = "0.17.1"
 hex = "0.4.3"
 indexmap = "2.14"
-itertools = "0.15"
+itertools = "0.14"
 libsecp256k1 = "0.7.2"
 litesvm = { path = "crates/litesvm", version = "0.18" }
 litesvm-persistence = { path = "crates/persistence", version = "0.18" }
