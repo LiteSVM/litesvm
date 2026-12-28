@@ -356,6 +356,7 @@ use {
     solana_fee::FeeFeatures,
     solana_fee_structure::FeeStructure,
     solana_hash::Hash,
+    solana_instruction::AccountMeta,
     solana_keypair::Keypair,
     solana_last_restart_slot::LastRestartSlot,
     solana_loader_v3_interface::state::UpgradeableLoaderState,
@@ -379,6 +380,7 @@ use {
         bpf_loader, bpf_loader_deprecated, bpf_loader_upgradeable, config as config_program,
         loader_v4, native_loader, system_program,
     },
+    solana_sha256_hasher::Hasher,
     solana_signature::Signature,
     solana_signer::Signer,
     solana_slot_hashes::SlotHashes,
@@ -454,6 +456,7 @@ const PROGRAM_OWNERS: [Address; 4] = [
 pub struct LiteSVM {
     accounts: AccountsDb,
     airdrop_kp: [u8; 64],
+    airdrop_nonce: u64,
     feature_set: FeatureSet,
     reserved_account_keys: ReservedAccountKeys,
     latest_blockhash: Hash,
@@ -496,6 +499,7 @@ impl LiteSVM {
         let mut svm = Self {
             accounts: Default::default(),
             airdrop_kp: Keypair::new().to_bytes(),
+            airdrop_nonce: 0,
             reserved_account_keys: Self::reserved_account_keys_for_feature_set(&feature_set),
             feature_set,
             latest_blockhash: create_blockhash(b"genesis"),
@@ -1043,32 +1047,48 @@ impl LiteSVM {
         Keypair::try_from(self.airdrop_kp.as_slice()).unwrap()
     }
 
+    fn airdrop_reference_address(nonce: u64) -> Address {
+        let mut hasher = Hasher::default();
+        hasher.hash(b"litesvm:airdrop-nonce:");
+        hasher.hash(&nonce.to_le_bytes());
+        Address::new_from_array(hasher.result().to_bytes())
+    }
+
     /// Airdrops the account with the lamports specified.
     ///
-    /// Repeating an airdrop adds the lamports again. The repeated transaction has the same
-    /// signature, so it replaces the previous one in the transaction history.
+    /// Repeating an airdrop adds the lamports again, and each airdrop has its own signature and
+    /// history entry.
     pub fn airdrop(&mut self, address: &Address, lamports: u64) -> TransactionResult {
         let payer = self.airdrop_keypair();
-        let tx = VersionedTransaction::try_new(
-            VersionedMessage::Legacy(Message::new_with_blockhash(
-                &[solana_system_interface::instruction::transfer(
-                    &payer.pubkey(),
-                    address,
-                    lamports,
-                )],
-                Some(&payer.pubkey()),
-                &self.latest_blockhash,
-            )),
-            &[payer],
-        )
-        .unwrap();
+        let payer_pubkey = payer.pubkey();
+        let build_tx = |reference: Option<Address>| {
+            let mut ix =
+                solana_system_interface::instruction::transfer(&payer_pubkey, address, lamports);
+            if let Some(reference) = reference {
+                ix.accounts
+                    .push(AccountMeta::new_readonly(reference, false));
+            }
+            VersionedTransaction::try_new(
+                VersionedMessage::Legacy(Message::new_with_blockhash(
+                    &[ix],
+                    Some(&payer_pubkey),
+                    &self.latest_blockhash,
+                )),
+                &[&payer],
+            )
+            .unwrap()
+        };
 
-        // Repeated airdrops build the same transaction, so turn off sigverify, which also
-        // rejects transactions that were already processed.
-        let sigverify = std::mem::replace(&mut self.sigverify, false);
-        let result = self.send_transaction(tx);
-        self.sigverify = sigverify;
-        result
+        // A repeated airdrop builds a transaction that was already processed. An extra account,
+        // which the system program ignores, gives it a new signature.
+        let mut tx = build_tx(None);
+        while self.history.check_transaction(&tx.signatures[0]) {
+            let nonce = self.airdrop_nonce;
+            self.airdrop_nonce = self.airdrop_nonce.wrapping_add(1);
+            tx = build_tx(Some(Self::airdrop_reference_address(nonce)));
+        }
+
+        self.send_transaction(tx)
     }
 
     /// Adds a builtin program to the test environment.
