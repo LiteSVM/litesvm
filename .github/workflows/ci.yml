@@ -26,12 +26,21 @@ jobs:
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
+        with:
+          # The first parent of the PR merge commit is the base branch.
+          fetch-depth: 2
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
+
+      # Keep this check: `cargo build-sbf -- --locked` updates a stale lockfile
+      # before the inner cargo build sees `--locked`.
+      - name: Check test program lockfile
+        working-directory: crates/litesvm/test_programs
+        run: cargo metadata --locked --format-version 1 > /dev/null
 
       - name: Cache compiled test programs
         id: test-programs-cache
@@ -45,13 +54,33 @@ jobs:
         run: |
           sh -c "$(curl -sSfL https://release.anza.xyz/${AGAVE_VERSION}/install)"
           export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
-          cd crates/litesvm/test_programs && cargo build-sbf
+          cd crates/litesvm/test_programs && cargo build-sbf -- --locked
 
       - name: Run tests
-        run: cargo test --features precompiles
+        run: cargo test --locked --features precompiles
 
       - name: Run SPL tests
-        run: cargo test -p litesvm-token --features token-2022
+        run: cargo test --locked -p litesvm-token --features token-2022
+
+      - name: Report LiteSVM dependency changes
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        run: |
+          base=$(mktemp -d)
+          git archive HEAD^1 | tar -x -C "$base"
+          count_dependencies() {
+            cargo tree --locked -p litesvm --target all --edges normal,build --prefix none "$@" |
+              awk 'NR == 1 { root = $0; next } { sub(/ \(\*\)$/, "") } NF && $0 != root' | sort -u | wc -l
+          }
+          for features in default all; do
+            flags=()
+            if [[ "$features" == all ]]; then flags+=(--all-features); fi
+            before=$(count_dependencies --manifest-path "$base/Cargo.toml" "${flags[@]}")
+            after=$(count_dependencies "${flags[@]}")
+            printf 'LiteSVM dependencies (%s features, all targets) %d → %d (%+d)\n\n' \
+              "$features" "$before" "$after" "$((after - before))" >> "$GITHUB_STEP_SUMMARY"
+          done
 
   lints:
     name: Lints
@@ -77,7 +106,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Run cargo clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   audit:
     name: Security Audit
