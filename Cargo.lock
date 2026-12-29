@@ -1961,6 +1961,7 @@ dependencies = [
  "solana-keypair",
  "solana-message",
  "solana-native-token",
+ "solana-sdk-ids",
  "solana-signature",
  "solana-signer",
  "solana-slot-hashes",

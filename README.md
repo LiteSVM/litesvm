@@ -127,6 +127,20 @@ cargo add --dev anchor-litesvm
 
 See the [anchor-litesvm testing guide](https://solana.com/docs/tools/litesvm/additional-crates/testing-with-anchor-litesvm) for a full walkthrough.
 
+## Agave 4.5 compatibility
+
+On this branch, the default mainnet slot is 480384000. Implicit loader-v3 ProgramData
+accounts count for at least 109 bytes even when missing, and upgrades resize ProgramData
+to the ELF length. A missing fee payer returns `InvalidAccountForFee`.
+
+Loader-v3 extensions must add at least 10 KiB unless they fill the remaining space
+up to the account size limit. Disabling the old minimum-size feature no longer
+changes this rule.
+
+Loading a V1–V4 snapshot translates known legacy feature IDs and their feature
+accounts to Agave 4.5 IDs, preserving activation slots. Restore fails rather than
+overwriting an existing account at the new address. V5 snapshots retain their IDs.
+
 ## Further Reading
 
 - Full documentation: [solana.com/docs/tools/litesvm](https://solana.com/docs/tools/litesvm)

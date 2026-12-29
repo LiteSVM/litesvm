@@ -429,14 +429,12 @@ fn test_loaded_accounts_data_size_counts_programdata() {
     let floor = TRANSACTION_ACCOUNT_BASE_SIZE
         + UpgradeableLoaderState::size_of_programdata_metadata() as u32;
     for enabled in [false, true] {
-        let mut features = LiteSVM::mainnet_feature_set();
-        let gate = agave_feature_set::loaderv3_programdata_size_floor::ID;
-        if enabled {
-            features.activate(&gate, 0);
-        } else {
-            features.deactivate(&gate);
+        let mut runtime = svm.clone();
+        if !enabled {
+            let mut features = LiteSVM::mainnet_feature_set();
+            features.deactivate(&agave_feature_set::loaderv3_programdata_size_floor::ID);
+            runtime = runtime.with_feature_set(features);
         }
-        let mut runtime = svm.clone().with_feature_set(features);
         let mut short = svm.get_account(&programdata_address).unwrap();
         short.data.truncate(1);
         for (account, size) in [

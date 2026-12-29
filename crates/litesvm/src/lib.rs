@@ -1386,19 +1386,14 @@ impl LiteSVM {
                 } else {
                     let is_instruction_account =
                         SVMStaticMessage::is_instruction_account(message, i);
-                    let (loaded_size, mut account) = self
-                        .accounts
-                        .get_account(key)
-                        .map(|acc| {
-                            (
-                                TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(acc.data().len()),
-                                acc,
-                            )
-                        })
-                        .unwrap_or_else(|| {
-                            let default_account = AccountSharedData::default();
-                            (default_account.data().len(), default_account)
-                        });
+                    let (loaded_size, mut account) = match self.accounts.get_account(key) {
+                        Some(account) => (
+                            TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(account.data().len()),
+                            account,
+                        ),
+                        None if i == 0 => return Err(TransactionError::InvalidAccountForFee),
+                        None => (0, AccountSharedData::default()),
+                    };
                     if message.is_writable(i)
                         && account.rent_epoch() != u64::MAX
                         && rent.is_exempt(account.lamports(), account.data().len())
@@ -1607,7 +1602,7 @@ impl LiteSVM {
     fn is_deployed_program(&self, account: &AccountSharedData) -> bool {
         let owner = account.owner();
         if bpf_loader::check_id(owner) || bpf_loader_deprecated::check_id(owner) {
-            !account.data().is_empty()
+            account.data().starts_with(b"\x7fELF")
         } else if bpf_loader_upgradeable::check_id(owner) {
             programdata_address(account)
                 .and_then(|address| self.accounts.get_account_ref(&address))

@@ -1,5 +1,9 @@
 import { generateKeyPairSigner, lamports } from "@solana/kit";
-import { TransactionErrorFieldless } from "internal";
+import {
+	InstructionErrorFieldless,
+	TransactionErrorFieldless,
+	TransactionErrorInstructionError,
+} from "internal";
 import { FailedTransactionMetadata, LiteSVM } from "litesvm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -13,6 +17,20 @@ import {
 	setHelloWorldProgram,
 } from "./util";
 
+test("missing fee payer", async () => {
+	const svm = new LiteSVM();
+	const payer = await generateKeyPairSigner();
+	const transaction = await getSignedTransaction(svm, payer, [
+		{ data: new Uint8Array([0]), programAddress: await generateAddress() },
+	]);
+	const result = svm.sendTransaction(transaction);
+	assert.ok(result instanceof FailedTransactionMetadata);
+	assert.strictEqual(
+		result.err(),
+		TransactionErrorFieldless.InvalidAccountForFee,
+	);
+});
+
 test("compute limit", async () => {
 	// Given the following addresses and signers.
 	const [payer, programAddress, greetedAddress] = await Promise.all([
@@ -23,8 +41,8 @@ test("compute limit", async () => {
 
 	// And a LiteSVM client with a CU limit set to 10.
 	const svm = new LiteSVM();
-	setComputeUnitLimit(svm, 10n);
 	svm.airdrop(payer.address, lamports(LAMPORTS_PER_SOL));
+	setComputeUnitLimit(svm, 10n);
 	setHelloWorldProgram(svm, programAddress);
 	setHelloWorldAccount(svm, greetedAddress, programAddress);
 
@@ -35,9 +53,11 @@ test("compute limit", async () => {
 	const result = svm.sendTransaction(transaction);
 
 	// Then we expect it to fail.
-	if (result instanceof FailedTransactionMetadata) {
-		assert.strictEqual(result.err(), TransactionErrorFieldless.AccountNotFound);
-	} else {
-		throw new Error("Expected transaction failure");
-	}
+	assert.ok(result instanceof FailedTransactionMetadata);
+	const error = result.err();
+	assert.ok(error instanceof TransactionErrorInstructionError);
+	assert.strictEqual(
+		error.err(),
+		InstructionErrorFieldless.ProgramFailedToComplete,
+	);
 });

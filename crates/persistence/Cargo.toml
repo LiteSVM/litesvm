@@ -15,6 +15,7 @@ solana-compute-budget.workspace = true
 solana-fee-structure.workspace = true
 solana-hash = { workspace = true, features = ["wincode"] }
 solana-message = { workspace = true, features = ["wincode"] }
+solana-sdk-ids.workspace = true
 solana-signature = { workspace = true, features = ["wincode"] }
 solana-transaction-context = { workspace = true, features = ["wincode"] }
 solana-transaction-error = { workspace = true, features = ["wincode"] }

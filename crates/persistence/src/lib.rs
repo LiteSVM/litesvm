@@ -1,4 +1,5 @@
 mod error;
+mod legacy_features;
 mod types;
 
 pub use error::PersistenceError;
@@ -149,7 +150,10 @@ pub fn to_bytes(svm: &LiteSVM) -> Result<Vec<u8>, PersistenceError> {
 /// Deserializes the full LiteSVM state from bytes.
 pub fn from_bytes(bytes: &[u8]) -> Result<LiteSVM, PersistenceError> {
     let (version, rest) = bytes.split_first().ok_or(PersistenceError::EmptyInput)?;
-    let snapshot = deserialize_snapshot(*version, rest)?;
+    let mut snapshot = deserialize_snapshot(*version, rest)?;
+    if *version <= V4_STATE_VERSION {
+        legacy_features::migrate(&mut snapshot.state)?;
+    }
     restore_from_snapshot(snapshot)
 }
 
@@ -203,6 +207,63 @@ mod tests {
             restored.get_compute_budget().unwrap().compute_unit_limit,
             123
         );
+    }
+
+    #[test]
+    fn legacy_snapshot_migrates_inactive_feature_ids() {
+        let old =
+            solana_address::Address::from_str_const("EBq48m8irRKuE7ZnMTLvLg2UuGSqhe8s8oMqnmja1fJw");
+        let current = agave_feature_set::enable_big_mod_exp_syscall::ID;
+        let mut state = extract_state(&LiteSVM::new()).with_layout::<ComputeBudgetV2Wire>();
+        state.feature_set.inactive.retain(|id| *id != current);
+        state.feature_set.inactive.push(old);
+        let restored = from_bytes(&serialize(V2_STATE_VERSION, &state)).unwrap();
+        let features = restored.get_feature_set_ref();
+        assert!(features.inactive().contains(&current));
+        assert!(!features.inactive().contains(&old));
+        assert!(!features.is_active(&current));
+    }
+
+    #[test]
+    fn legacy_snapshot_migrates_feature_membership_and_account_only_before_v5() {
+        let old =
+            solana_address::Address::from_str_const("6TkHkRmP7JZy1fdM6fg5uXn76wChQBWGokHBJzrLB3mj");
+        let current = agave_feature_set::raise_cpi_nesting_limit_to_8::ID;
+        let mut features = LiteSVM::mainnet_feature_set();
+        features.activate(&old, 42);
+        let svm = LiteSVM::new()
+            .with_feature_set(features)
+            .with_feature_accounts();
+        let account = svm.get_account(&old).unwrap();
+        let mut snapshot = extract_snapshot(&svm).with_layout::<ComputeBudgetV4Wire>();
+        snapshot
+            .state
+            .feature_set
+            .inactive
+            .retain(|id| *id != current);
+        let restored = from_bytes(&serialize(V4_STATE_VERSION, &snapshot)).unwrap();
+        let features = restored.get_feature_set_ref();
+        assert_eq!(features.activated_slot(&current), Some(42));
+        assert!(!features.is_active(&old));
+        assert_eq!(restored.get_account(&current), Some(account.clone()));
+        assert!(restored.get_account(&old).is_none());
+
+        snapshot
+            .state
+            .accounts
+            .push(AccountEntryWire::from((current, account.clone().into())));
+        assert!(matches!(
+            from_bytes(&serialize(V4_STATE_VERSION, &snapshot)),
+            Err(PersistenceError::FeatureAddressConflict(id)) if id == current
+        ));
+
+        let unchanged = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
+        assert_eq!(
+            unchanged.get_feature_set_ref().activated_slot(&old),
+            Some(42)
+        );
+        assert_eq!(unchanged.get_account(&old), Some(account));
+        assert!(unchanged.get_account(&current).is_none());
     }
 
     #[test]
