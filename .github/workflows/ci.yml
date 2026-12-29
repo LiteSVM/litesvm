@@ -21,8 +21,7 @@ jobs:
     name: Test Suite
     runs-on: ubuntu-latest
     env:
-      # v4.5.0 has no CLI installer assets published on release.anza.xyz yet.
-      AGAVE_VERSION: v4.4.2
+      AGAVE_VERSION: v4.5.2
       RUST_BACKTRACE: 1
     steps:
       - name: Checkout sources
@@ -61,7 +60,7 @@ jobs:
         run: cargo test --locked --features precompiles
 
       - name: Run register tracing tests
-        run: cargo test -p litesvm --features register-tracing --test counter_test
+        run: cargo test --locked -p litesvm --features register-tracing --test counter_test
 
       - name: Run SPL tests
         run: cargo test --locked -p litesvm-token --features token-2022
@@ -174,7 +173,7 @@ jobs:
 
       - name: Smoke test default Node register tracing
         run: |
-          yarn napi build --platform --output-dir litesvm --dts internal.d.ts --js internal.js
+          yarn napi build --platform --output-dir litesvm --dts internal.d.ts --js internal.js -- --locked
           export SBF_TRACE_DIR="$(mktemp -d)"
           node -r ts-node/register -r tsconfig-paths/register --test tests/counter.test.ts
           test -s "$(find "$SBF_TRACE_DIR" -name '*.regs' -print -quit)"
