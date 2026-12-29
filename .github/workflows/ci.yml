@@ -21,7 +21,7 @@ jobs:
     name: Test Suite
     runs-on: ubuntu-latest
     env:
-      AGAVE_VERSION: v4.5.2
+      CARGO_BUILD_SBF_VERSION: "4.5.0"
       RUST_BACKTRACE: 1
     steps:
       - name: Checkout sources
@@ -47,13 +47,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: crates/litesvm/test_programs/target/deploy
-          key: test-programs-${{ env.AGAVE_VERSION }}-${{ hashFiles('crates/litesvm/test_programs/**', '!crates/litesvm/test_programs/target/**') }}
+          key: test-programs-cargo-build-sbf-${{ env.CARGO_BUILD_SBF_VERSION }}-${{ hashFiles('crates/litesvm/test_programs/**', '!crates/litesvm/test_programs/target/**') }}
 
-      - name: Install Agave CLI and build test programs
+      - name: Install cargo-build-sbf and build test programs
         if: steps.test-programs-cache.outputs.cache-hit != 'true'
         run: |
-          sh -c "$(curl -sSfL https://release.anza.xyz/${AGAVE_VERSION}/install)"
-          export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
+          cargo install "cargo-build-sbf@${CARGO_BUILD_SBF_VERSION}" --locked
           cd crates/litesvm/test_programs && cargo build-sbf -- --locked
 
       - name: Run tests
