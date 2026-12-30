@@ -30,7 +30,7 @@ pub fn construct_instructions_account(
     message: &SanitizedMessage,
 ) -> Result<AccountSharedData, TransactionError> {
     // Fails when serialized instruction offsets exceed u16::MAX; LiteSVM does
-    // not enforce the packet size limit, so oversized transactions can get here.
+    // not enforce the size limit by default, so oversized transactions can get here.
     let data = construct_instructions_data(&message.decompile_instructions())
         .map_err(|_| TransactionError::SanitizeFailure)?;
     Ok(AccountSharedData::from(Account {

@@ -83,6 +83,7 @@ Beyond simple transfers, `litesvm` supports:
 - **Compute budget control** — override compute unit limits and heap size with `with_compute_budget`.
 - **Transaction history** — look up past transactions by signature with `get_transaction`; configure history capacity with `with_transaction_history`.
 - **Sigverify control** — disable signature checking with `with_sigverify(false)` to speed up tests that don't need signing.
+- **Transaction size check** — reject transactions that are too large for a cluster with `with_transaction_size_check(true)`. Off by default.
 - **Custom syscalls** — register custom BPF syscalls with `with_custom_syscall`.
 - **Register tracing** — capture BPF register traces (requires the `register-tracing` feature flag).
 

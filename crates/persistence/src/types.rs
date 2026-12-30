@@ -409,7 +409,14 @@ impl<B> LiteSvmState<B> {
     }
 }
 
-/// Snapshot written by persistence version 3 onwards.
+/// Snapshot written by persistence version 5.
+#[derive(SchemaWrite, SchemaRead)]
+pub(crate) struct LiteSvmSnapshotV5 {
+    pub snapshot: LiteSvmSnapshot,
+    pub transaction_size_check: bool,
+}
+
+/// Snapshot written by persistence versions 3 and 4, and nested in version 5.
 #[derive(SchemaWrite, SchemaRead)]
 pub(crate) struct LiteSvmSnapshot<B = ComputeBudgetWire> {
     pub state: LiteSvmState<B>,

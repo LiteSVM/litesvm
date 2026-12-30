@@ -282,6 +282,7 @@ Other things you can do with `litesvm` include:
 
 * Changing the max compute units and other compute budget behaviour using [`.with_compute_budget`](LiteSVM::with_compute_budget).
 * Disable transaction signature checking using [`.with_sigverify(false)`](LiteSVM::with_sigverify).
+* Reject transactions that are too large for a cluster using [`.with_transaction_size_check(true)`](LiteSVM::with_transaction_size_check).
 * Find previous transactions using [`.get_transaction`](`LiteSVM::get_transaction`).
 
 ## Feature Flags
@@ -455,6 +456,9 @@ const PROGRAM_OWNERS: [Address; 4] = [
     loader_v4::id(),
 ];
 
+/// Maximum serialized size of a legacy or v0 transaction, in bytes.
+const MAX_LEGACY_AND_V0_TRANSACTION_SIZE: usize = 1232;
+
 #[derive(Clone)]
 pub struct LiteSVM {
     accounts: AccountsDb,
@@ -598,18 +602,20 @@ impl LiteSVM {
         self.blockhash_check = check;
     }
 
-    /// Enables the validator wire-size limits for submitted and simulated transactions.
-    ///
-    /// This check is disabled by default so tests can exercise transactions
-    /// that exceed the network limit.
-    pub fn with_transaction_size_check(mut self, check: bool) -> Self {
-        self.transaction_size_check = check;
-        self
-    }
-
     /// Enables or disables the blockhash check.
     pub fn with_blockhash_check(mut self, check: bool) -> Self {
         self.set_blockhash_check(check);
+        self
+    }
+
+    /// Enables or disables the transaction size check.
+    ///
+    /// When enabled, sending or simulating a transaction whose serialized size
+    /// exceeds Agave's limit (1232 bytes for legacy and v0, 4096 bytes for v1)
+    /// fails with [`TransactionError::SanitizeFailure`]. Disabled by default, so
+    /// tests can run transactions that are too large for a cluster.
+    pub fn with_transaction_size_check(mut self, check: bool) -> Self {
+        self.transaction_size_check = check;
         self
     }
 
@@ -1321,12 +1327,15 @@ impl LiteSVM {
         if self.transaction_size_check {
             // Match Agave's serialized size limits for each wire format.
             let max_size = match &tx.message {
-                VersionedMessage::Legacy(_) | VersionedMessage::V0(_) => 1232,
-                VersionedMessage::V1(_) => 4096,
+                VersionedMessage::Legacy(_) | VersionedMessage::V0(_) => {
+                    MAX_LEGACY_AND_V0_TRANSACTION_SIZE
+                }
+                VersionedMessage::V1(_) => solana_message::v1::MAX_TRANSACTION_SIZE,
             };
             let size =
                 wincode::serialized_size(&tx).map_err(|_| TransactionError::SanitizeFailure)?;
-            if size > max_size {
+            if size > max_size as u64 {
+                log::error!("Transaction too large: {size} bytes (max: {max_size} bytes)");
                 return Err(TransactionError::SanitizeFailure);
             }
         }
@@ -2075,6 +2084,11 @@ impl LiteSVM {
     #[cfg(feature = "persistence-internal")]
     pub fn get_blockhash_check(&self) -> bool {
         self.blockhash_check
+    }
+
+    #[cfg(feature = "persistence-internal")]
+    pub fn get_transaction_size_check(&self) -> bool {
+        self.transaction_size_check
     }
 
     #[cfg(feature = "persistence-internal")]

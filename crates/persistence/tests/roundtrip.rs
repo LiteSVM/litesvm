@@ -106,6 +106,7 @@ fn config_round_trip() {
     let svm = LiteSVM::new()
         .with_sigverify(true)
         .with_blockhash_check(true)
+        .with_transaction_size_check(true)
         .with_log_bytes_limit(Some(5000));
 
     let bytes = to_bytes(&svm).unwrap();
@@ -113,6 +114,7 @@ fn config_round_trip() {
 
     assert!(restored.get_sigverify());
     assert!(restored.get_blockhash_check());
+    assert!(restored.get_transaction_size_check());
     assert_eq!(restored.get_log_bytes_limit(), Some(5000));
 }
 
