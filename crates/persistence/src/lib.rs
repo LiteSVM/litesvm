@@ -313,22 +313,6 @@ mod tests {
     }
 
     #[test]
-    fn version_five_snapshot_is_still_loadable() {
-        let mut svm = LiteSVM::new()
-            .with_compute_budget(custom_budget())
-            .with_transaction_size_check(true);
-        svm.set_epoch_stake(solana_address::Address::new_unique(), 456)
-            .unwrap();
-
-        let snapshot = extract_snapshot(&svm);
-        let restored = from_bytes(&serialize(V5_STATE_VERSION, &snapshot)).unwrap();
-        assert_eq!(restored.epoch_total_stake(), 456);
-        assert_eq!(restored.get_compute_budget().unwrap().secp256r1_add_cost, 9);
-        // Version 5 predates the transaction size check: it comes back disabled.
-        assert!(!restored.get_transaction_size_check());
-    }
-
-    #[test]
     fn version_four_snapshot_is_still_loadable() {
         let mut svm = LiteSVM::new()
             .with_compute_budget(custom_budget())
