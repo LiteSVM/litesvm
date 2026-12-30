@@ -185,7 +185,8 @@ impl LiteSvm {
     /// Creates the basic test environment.
     #[napi(constructor)]
     pub fn new(env: Env) -> Self {
-        // Off until the bindings can disable the transaction size check.
+        // Unlike in Rust, the size check is opt-in here: enabling it would break
+        // existing users.
         let inner = LiteSVMOriginal::new().with_transaction_size_check(false);
         Self::build(&env, inner, 0)
     }
@@ -248,6 +249,12 @@ impl LiteSvm {
     /// Enables or disables the blockhash check
     pub fn set_blockhash_check(&mut self, check: bool) {
         self.0.set_blockhash_check(check);
+    }
+
+    #[napi]
+    /// Enables or disables the transaction size check
+    pub fn set_transaction_size_check(&mut self, check: bool) {
+        self.0.set_transaction_size_check(check);
     }
 
     #[napi]

@@ -305,6 +305,8 @@ export declare class LiteSvm {
   setSigverify(sigverify: boolean): void
   /** Enables or disables the blockhash check */
   setBlockhashCheck(check: boolean): void
+  /** Enables or disables the transaction size check */
+  setTransactionSizeCheck(check: boolean): void
   /** Includes the default sysvars */
   setSysvars(): void
   /** Changes the default builtins */

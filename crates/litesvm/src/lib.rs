@@ -609,6 +609,11 @@ impl LiteSVM {
         self
     }
 
+    #[cfg_attr(feature = "nodejs-internal", qualifiers(pub))]
+    fn set_transaction_size_check(&mut self, check: bool) {
+        self.transaction_size_check = check;
+    }
+
     /// Enables or disables the transaction size check.
     ///
     /// When enabled, sending or simulating a transaction whose serialized size
@@ -617,7 +622,7 @@ impl LiteSVM {
     /// [`LiteSVM::new`]; disable it to run transactions that are too large for a
     /// cluster.
     pub fn with_transaction_size_check(mut self, check: bool) -> Self {
-        self.transaction_size_check = check;
+        self.set_transaction_size_check(check);
         self
     }
 

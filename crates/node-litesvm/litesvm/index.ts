@@ -180,6 +180,19 @@ export class LiteSVM {
 	}
 
 	/**
+	 * Enables or disables the transaction size check. It is disabled by default,
+	 * but a snapshot written from Rust can enable it.
+	 * @param check - If true, transactions that are too large for a cluster fail with
+	 * `SanitizeFailure`. The limit is 1232 bytes for legacy and v0 transactions, and
+	 * 4096 bytes for v1.
+	 * @returns The modified LiteSVM instance
+	 */
+	withTransactionSizeCheck(check: boolean): LiteSVM {
+		this.inner.setTransactionSizeCheck(check);
+		return this;
+	}
+
+	/**
 	 * Sets up the standard sysvars.
 	 * @returns The modified LiteSVM instance
 	 */

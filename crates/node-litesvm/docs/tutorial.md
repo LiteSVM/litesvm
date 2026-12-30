@@ -71,6 +71,7 @@ Other things you can do with `litesvm` include:
 
 * Changing the max compute units and other compute budget behaviour using the `withComputeBudget` method.
 * Disable transaction signature checking using `svm.withSigverify(false)`.
+* Reject transactions that are too large for a cluster using `svm.withTransactionSizeCheck(true)`.
 * Find previous transactions using the `getTransaction` method.
 
 ## When should I use `solana-test-validator`?
