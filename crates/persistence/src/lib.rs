@@ -8,7 +8,7 @@ use {
     std::{marker::PhantomData, path::Path},
     types::{
         AccountEntryWire, ComputeBudgetV2Wire, ComputeBudgetV4Wire, FeatureSetSnapshot,
-        LiteSvmSnapshot, LiteSvmSnapshotV5, LiteSvmState, TxResult,
+        LiteSvmSnapshot, LiteSvmSnapshotV6, LiteSvmState, TxResult,
     },
     wincode::{Deserialize, Serialize},
 };
@@ -17,7 +17,8 @@ const V1_STATE_VERSION: u8 = 1;
 const V2_STATE_VERSION: u8 = 2;
 const V3_STATE_VERSION: u8 = 3;
 const V4_STATE_VERSION: u8 = 4;
-const STATE_VERSION: u8 = 5;
+const V5_STATE_VERSION: u8 = 5;
+const STATE_VERSION: u8 = 6;
 
 fn extract_state(svm: &LiteSVM) -> LiteSvmState {
     LiteSvmState {
@@ -47,8 +48,8 @@ fn extract_state(svm: &LiteSVM) -> LiteSvmState {
     }
 }
 
-fn extract_snapshot_v5(svm: &LiteSVM) -> LiteSvmSnapshotV5 {
-    LiteSvmSnapshotV5 {
+fn extract_snapshot_v6(svm: &LiteSVM) -> LiteSvmSnapshotV6 {
+    LiteSvmSnapshotV6 {
         snapshot: extract_snapshot(svm),
         transaction_size_check: svm.get_transaction_size_check(),
     }
@@ -66,8 +67,8 @@ fn extract_snapshot(svm: &LiteSVM) -> LiteSvmSnapshot {
     }
 }
 
-fn restore_from_snapshot(snapshot: LiteSvmSnapshotV5) -> Result<LiteSVM, PersistenceError> {
-    let LiteSvmSnapshotV5 {
+fn restore_from_snapshot(snapshot: LiteSvmSnapshotV6) -> Result<LiteSVM, PersistenceError> {
+    let LiteSvmSnapshotV6 {
         snapshot: LiteSvmSnapshot {
             state,
             mut epoch_vote_stakes,
@@ -118,7 +119,7 @@ fn restore_from_snapshot(snapshot: LiteSvmSnapshotV5) -> Result<LiteSVM, Persist
     Ok(svm)
 }
 
-fn deserialize_snapshot(version: u8, bytes: &[u8]) -> Result<LiteSvmSnapshotV5, PersistenceError> {
+fn deserialize_snapshot(version: u8, bytes: &[u8]) -> Result<LiteSvmSnapshotV6, PersistenceError> {
     let snapshot: LiteSvmSnapshot = match version {
         V1_STATE_VERSION => LiteSvmState::<ComputeBudgetV4Wire>::deserialize(bytes)?
             .with_layout()
@@ -132,11 +133,12 @@ fn deserialize_snapshot(version: u8, bytes: &[u8]) -> Result<LiteSvmSnapshotV5, 
         V4_STATE_VERSION => {
             LiteSvmSnapshot::<ComputeBudgetV4Wire>::deserialize(bytes)?.with_layout()
         }
-        STATE_VERSION => return Ok(LiteSvmSnapshotV5::deserialize(bytes)?),
+        V5_STATE_VERSION => LiteSvmSnapshot::deserialize(bytes)?,
+        STATE_VERSION => return Ok(LiteSvmSnapshotV6::deserialize(bytes)?),
         version => return Err(PersistenceError::UnsupportedVersion(version)),
     };
-    // Versions before 5 predate the transaction size check: it comes back disabled.
-    Ok(LiteSvmSnapshotV5 {
+    // Versions before 6 predate the transaction size check: it comes back disabled.
+    Ok(LiteSvmSnapshotV6 {
         snapshot,
         transaction_size_check: false,
     })
@@ -155,11 +157,11 @@ pub fn load_from_file(path: impl AsRef<Path>) -> Result<LiteSVM, PersistenceErro
 
 /// Serializes the full LiteSVM state to bytes.
 pub fn to_bytes(svm: &LiteSVM) -> Result<Vec<u8>, PersistenceError> {
-    let snapshot = extract_snapshot_v5(svm);
-    let payload_size = LiteSvmSnapshotV5::serialized_size(&snapshot)? as usize;
+    let snapshot = extract_snapshot_v6(svm);
+    let payload_size = LiteSvmSnapshotV6::serialized_size(&snapshot)? as usize;
     let mut buf = Vec::with_capacity(1 + payload_size);
     buf.push(STATE_VERSION);
-    LiteSvmSnapshotV5::serialize_into(&mut buf, &snapshot)?;
+    LiteSvmSnapshotV6::serialize_into(&mut buf, &snapshot)?;
     Ok(buf)
 }
 
@@ -296,13 +298,34 @@ mod tests {
             Err(PersistenceError::FeatureAddressConflict(id)) if id == current
         ));
 
-        let unchanged = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
-        assert_eq!(
-            unchanged.get_feature_set_ref().activated_slot(&old),
-            Some(42)
-        );
-        assert_eq!(unchanged.get_account(&old), Some(account));
-        assert!(unchanged.get_account(&current).is_none());
+        for bytes in [
+            serialize(V5_STATE_VERSION, &extract_snapshot(&svm)),
+            to_bytes(&svm).unwrap(),
+        ] {
+            let unchanged = from_bytes(&bytes).unwrap();
+            assert_eq!(
+                unchanged.get_feature_set_ref().activated_slot(&old),
+                Some(42)
+            );
+            assert_eq!(unchanged.get_account(&old), Some(account.clone()));
+            assert!(unchanged.get_account(&current).is_none());
+        }
+    }
+
+    #[test]
+    fn version_five_snapshot_is_still_loadable() {
+        let mut svm = LiteSVM::new()
+            .with_compute_budget(custom_budget())
+            .with_transaction_size_check(true);
+        svm.set_epoch_stake(solana_address::Address::new_unique(), 456)
+            .unwrap();
+
+        let snapshot = extract_snapshot(&svm);
+        let restored = from_bytes(&serialize(V5_STATE_VERSION, &snapshot)).unwrap();
+        assert_eq!(restored.epoch_total_stake(), 456);
+        assert_eq!(restored.get_compute_budget().unwrap().secp256r1_add_cost, 9);
+        // Version 5 predates the transaction size check: it comes back disabled.
+        assert!(!restored.get_transaction_size_check());
     }
 
     #[test]
@@ -340,7 +363,7 @@ mod tests {
     #[test]
     fn duplicate_epoch_stakes_are_rejected() {
         let vote_account = solana_address::Address::new_unique();
-        let mut snapshot = extract_snapshot_v5(&LiteSVM::new());
+        let mut snapshot = extract_snapshot_v6(&LiteSVM::new());
         snapshot.snapshot.epoch_vote_stakes = vec![(vote_account, 100), (vote_account, 200)];
 
         assert!(matches!(
@@ -351,7 +374,7 @@ mod tests {
 
     #[test]
     fn overflowing_unique_epoch_stakes_are_rejected() {
-        let mut snapshot = extract_snapshot_v5(&LiteSVM::new());
+        let mut snapshot = extract_snapshot_v6(&LiteSVM::new());
         snapshot.snapshot.epoch_vote_stakes = vec![
             (solana_address::Address::new_unique(), u64::MAX),
             (solana_address::Address::new_unique(), 1),

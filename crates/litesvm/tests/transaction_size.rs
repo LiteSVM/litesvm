@@ -8,7 +8,11 @@ use {
         Message, VersionedMessage,
     },
     solana_signer::Signer,
-    solana_transaction::versioned::{TransactionVersion, VersionedTransaction},
+    solana_system_interface::instruction::transfer,
+    solana_transaction::{
+        versioned::{TransactionVersion, VersionedTransaction},
+        Transaction,
+    },
     solana_transaction_error::TransactionError,
 };
 
@@ -94,6 +98,24 @@ fn size_check_rejects_only_transactions_over_the_limit() {
         assert_send_and_simulate_fail_with(&mut svm, oversized, TransactionError::SanitizeFailure);
         assert_eq!(svm.get_balance(&payer.pubkey()), balance);
     }
+}
+
+#[test]
+fn size_check_accepts_a_normal_transfer() {
+    let mut svm = LiteSVM::new().with_transaction_size_check(true);
+    let payer = Keypair::new();
+    let recipient = solana_address::Address::new_unique();
+    svm.airdrop(&payer.pubkey(), 1_000_000_000).unwrap();
+
+    let tx = VersionedTransaction::from(Transaction::new_signed_with_payer(
+        &[transfer(&payer.pubkey(), &recipient, 1_000_000)],
+        Some(&payer.pubkey()),
+        &[&payer],
+        svm.latest_blockhash(),
+    ));
+    svm.simulate_transaction(tx.clone()).unwrap();
+    svm.send_transaction(tx).unwrap();
+    assert_eq!(svm.get_balance(&recipient), Some(1_000_000));
 }
 
 #[test]

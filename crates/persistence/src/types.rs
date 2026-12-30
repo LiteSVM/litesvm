@@ -57,7 +57,7 @@ wire!(FeeStructureWire => FeeStructure {
     compute_fee_bins: Vec<FeeBin>,
 });
 
-// Compute-budget layout of Solana 4.5 (persistence version 5).
+// Compute-budget layout of Solana 4.5 (persistence versions 5 and 6).
 wire!(ComputeBudgetWire => ComputeBudget {
     compute_unit_limit: u64,
     log_64_units: u64,
@@ -367,7 +367,7 @@ impl From<AccountEntryWire> for (Address, AccountSharedData) {
     }
 }
 
-/// LiteSVM state; `B` is the compute-budget wire layout. Version 5 uses
+/// LiteSVM state; `B` is the compute-budget wire layout. Versions 5 and 6 use
 /// [`ComputeBudgetWire`], versions 1 and 4 use [`ComputeBudgetV4Wire`], and
 /// versions 2 and 3 use [`ComputeBudgetV2Wire`].
 #[derive(SchemaWrite, SchemaRead)]
@@ -409,14 +409,14 @@ impl<B> LiteSvmState<B> {
     }
 }
 
-/// Snapshot written by persistence version 5.
+/// Snapshot written by persistence version 6.
 #[derive(SchemaWrite, SchemaRead)]
-pub(crate) struct LiteSvmSnapshotV5 {
+pub(crate) struct LiteSvmSnapshotV6 {
     pub snapshot: LiteSvmSnapshot,
     pub transaction_size_check: bool,
 }
 
-/// Snapshot written by persistence versions 3 and 4, and nested in version 5.
+/// Snapshot written by persistence versions 3 to 5, and nested in version 6.
 #[derive(SchemaWrite, SchemaRead)]
 pub(crate) struct LiteSvmSnapshot<B = ComputeBudgetWire> {
     pub state: LiteSvmState<B>,
