@@ -8,7 +8,8 @@ use {
     litesvm::{types::TransactionResult, LiteSVM},
     solana_account::Account,
     solana_address::Address,
-    solana_instruction::{error::InstructionError, Instruction},
+    solana_instruction::Instruction,
+    solana_instruction_error::InstructionError,
     solana_keypair::Keypair,
     solana_message::Message,
     solana_program_pack::Pack,
@@ -116,11 +117,22 @@ fn calling_a_non_executable_program_runs_it() {
 }
 
 #[test_log::test]
+fn non_elf_data_is_not_cached_as_a_program() {
+    let mut svm = LiteSVM::new();
+    for loader in [bpf_loader::id(), bpf_loader_deprecated::id()] {
+        let program = Address::new_unique();
+        svm.set_account(program, account(loader, vec![1, 2, 3]))
+            .unwrap();
+        let (_, result) = call_program(&mut svm, program, &[]);
+        assert_unsupported_program(result, "Program is not cached");
+    }
+}
+
+#[test_log::test]
 fn calling_a_non_executable_program_with_an_invalid_elf_fails_the_instruction() {
-    // Agave loads it, fails to verify it, and caches a tombstone.
     let mut svm = LiteSVM::new();
     let program = Address::new_unique();
-    svm.set_account(program, account(bpf_loader::id(), vec![1, 2, 3]))
+    svm.set_account(program, account(bpf_loader::id(), b"\x7fELF".to_vec()))
         .unwrap();
 
     let (_, result) = call_program(&mut svm, program, &[]);

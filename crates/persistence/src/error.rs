@@ -12,6 +12,8 @@ pub enum PersistenceError {
     EmptyInput,
     #[error("unsupported snapshot version: {0}")]
     UnsupportedVersion(u8),
+    #[error("legacy feature migration would overwrite {0}")]
+    FeatureAddressConflict(solana_address::Address),
     #[error("failed to rebuild caches: {0}")]
     CacheRebuild(#[from] litesvm::error::LiteSVMError),
     #[error("invalid epoch stakes: {0}")]

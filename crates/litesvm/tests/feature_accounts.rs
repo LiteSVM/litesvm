@@ -40,6 +40,15 @@ fn new_does_not_initialize_accounts_for_inactive_mainnet_features() {
 }
 
 #[test_log::test]
+fn mainnet_preserves_transaction_loading_activation_after_rename() {
+    let feature_id = agave_feature_set::relax_transaction_loading_constraints::ID;
+    assert_eq!(
+        LiteSVM::mainnet_feature_set().active().get(&feature_id),
+        Some(&327_024_000)
+    );
+}
+
+#[test_log::test]
 fn mainnet_feature_set_matches_mainnet_snapshot() {
     let feature_set = LiteSVM::mainnet_feature_set();
 

@@ -19,45 +19,57 @@
 
 ### 🔧 Installation
 
-LiteSVM requires Rust 1.97.1 or later.
+From your Rust project, choose one of the following setups. The example imports
+Solana crates directly, so their major versions must match your LiteSVM build.
+
+**Published release (crates.io)** — LiteSVM 0.18.6 requires Rust 1.97.1 or later.
 
 ```sh
 cargo add --dev litesvm@0.18 solana-address@2.7 solana-keypair@3 solana-message@4 solana-signer@3 solana-system-interface@3 solana-transaction@4
 ```
 
-The example below imports these Solana crates directly. Use the same major versions as `litesvm`: the latest `solana-keypair`, for example, requires a `solana-address` that `litesvm` 0.18 does not accept, and Cargo fails to resolve the dependencies.
+**Local checkout (Agave 4.5.2)** — This branch requires Rust 1.99.1 or later.
+Adjust `../litesvm` to point to your clone.
+
+```sh
+cargo add --dev --path ../litesvm/crates/litesvm
+cargo add --dev 'solana-address@>=2.9, <2.11' solana-keypair@4 solana-message@6 solana-signer@4 solana-system-interface@3.3 solana-transaction@6
+```
 
 ### 🤖 Minimal Example
+
+Save this as `tests/transfer.rs` and run `cargo test --test transfer`.
 
 ```rust
 use litesvm::LiteSVM;
 use solana_address::Address;
-use solana_message::Message;
-use solana_system_interface::instruction::transfer;
 use solana_keypair::Keypair;
+use solana_message::Message;
 use solana_signer::Signer;
+use solana_system_interface::instruction::transfer;
 use solana_transaction::Transaction;
 
-let from_keypair = Keypair::new();
-let from = from_keypair.pubkey();
-let to = Address::new_unique();
+#[test]
+fn transfer_lamports() {
+    let from_keypair = Keypair::new();
+    let from = from_keypair.pubkey();
+    let to = Address::new_unique();
 
-let mut svm = LiteSVM::new();
-svm.airdrop(&from, 1_000_000_000).unwrap();
-svm.airdrop(&to, 1_000_000_000).unwrap();
+    let mut svm = LiteSVM::new();
+    svm.airdrop(&from, 1_000_000_000).unwrap();
+    svm.airdrop(&to, 1_000_000_000).unwrap();
 
-let instruction = transfer(&from, &to, 64);
-let tx = Transaction::new(
-    &[&from_keypair],
-    Message::new(&[instruction], Some(&from)),
-    svm.latest_blockhash(),
-);
-let tx_res = svm.send_transaction(tx).unwrap();
+    let instruction = transfer(&from, &to, 64);
+    let tx = Transaction::new(
+        &[&from_keypair],
+        Message::new(&[instruction], Some(&from)),
+        svm.latest_blockhash(),
+    );
+    svm.send_transaction(tx).unwrap();
 
-let from_account = svm.get_account(&from);
-let to_account = svm.get_account(&to);
-assert_eq!(from_account.unwrap().lamports, 999994936);
-assert_eq!(to_account.unwrap().lamports, 1000000064);
+    assert_eq!(svm.get_account(&from).unwrap().lamports, 999_994_936);
+    assert_eq!(svm.get_account(&to).unwrap().lamports, 1_000_000_064);
+}
 ```
 
 ## Capabilities
@@ -127,6 +139,21 @@ cargo add --dev anchor-litesvm
 
 See the [anchor-litesvm testing guide](https://solana.com/docs/tools/litesvm/additional-crates/testing-with-anchor-litesvm) for a full walkthrough.
 
+## Agave 4.5 compatibility
+
+On this branch, the default mainnet slot is 480384000. Implicit loader-v3 ProgramData
+accounts count for at least 109 bytes even when missing, and upgrades resize ProgramData
+to the ELF length. A missing fee payer returns `InvalidAccountForFee`.
+
+Loader-v3 extensions must add at least 10 KiB unless they fill the remaining space
+up to the account size limit. Disabling the old minimum-size feature no longer
+changes this rule.
+
+Loading a V1–V4 snapshot translates known legacy feature IDs and their feature
+accounts to Agave 4.5 IDs, preserving activation slots. Restore merges aliases
+with matching activation slots and rejects conflicting slots or accounts at the
+same destination. V5 snapshots retain their IDs.
+
 ## Further Reading
 
 - Full documentation: [solana.com/docs/tools/litesvm](https://solana.com/docs/tools/litesvm)
@@ -137,10 +164,15 @@ See the [anchor-litesvm testing guide](https://solana.com/docs/tools/litesvm/add
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for PR title rules and the release process.
 
+Building this branch requires Rust 1.99.1 or later.
+
 #### Run the tests
 
-Install [Agave CLI v4.3.2](https://github.com/anza-xyz/agave/releases/tag/v4.3.2), the version used in CI. The tests in this repo use some test programs you need to build first:
+Agave CLI 4.5 no longer bundles [cargo-build-sbf](https://github.com/anza-xyz/cargo-build-sbf). From the repository root, install the version used in CI and build the test programs:
 
-```cd crates/litesvm/test_programs && cargo build-sbf```
-
-Then just run `cargo test`.
+```sh
+export PATH="$HOME/.cargo/bin:$PATH"
+cargo install cargo-build-sbf@4.5.0 --locked
+(cd crates/litesvm/test_programs && cargo build-sbf -- --locked)
+cargo test --locked
+```
