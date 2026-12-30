@@ -74,6 +74,22 @@ fn v1_tx_with_accounts(
     VersionedTransaction::try_new(VersionedMessage::V1(message), &[payer_kp]).unwrap()
 }
 
+/// Simulates then sends `tx`, asserting that both agree on the outcome.
+#[track_caller]
+fn simulate_and_send(
+    svm: &mut LiteSVM,
+    tx: impl Into<VersionedTransaction>,
+) -> Result<(), TransactionError> {
+    let tx = tx.into();
+    let simulated = svm
+        .simulate_transaction(tx.clone())
+        .map(|_| ())
+        .map_err(|e| e.err);
+    let sent = svm.send_transaction(tx).map(|_| ()).map_err(|e| e.err);
+    assert_eq!(simulated, sent);
+    sent
+}
+
 #[test]
 fn test_account_loaded_twice() {
     let mut svm = LiteSVM::new();
@@ -137,22 +153,14 @@ fn test_too_many_account_locks() {
 
     // Exactly 64 account locks is allowed.
     let tx_ok = legacy_tx_with_accounts(&payer_kp, svm.latest_blockhash(), DEFAULT_LOCK_LIMIT);
-    svm.simulate_transaction(tx_ok.clone()).unwrap();
-    svm.send_transaction(tx_ok).unwrap();
+    simulate_and_send(&mut svm, tx_ok).unwrap();
 
     // 65 account locks exceeds the default limit of 64.
     let tx_too_many =
         legacy_tx_with_accounts(&payer_kp, svm.latest_blockhash(), DEFAULT_LOCK_LIMIT + 1);
     assert_eq!(
-        svm.simulate_transaction(tx_too_many.clone())
-            .unwrap_err()
-            .err,
-        TransactionError::TooManyAccountLocks,
-        "Expected TooManyAccountLocks error when transaction has more than 64 accounts"
-    );
-    assert_eq!(
-        svm.send_transaction(tx_too_many).unwrap_err().err,
-        TransactionError::TooManyAccountLocks,
+        simulate_and_send(&mut svm, tx_too_many),
+        Err(TransactionError::TooManyAccountLocks),
         "Expected TooManyAccountLocks error when transaction has more than 64 accounts"
     );
 }
@@ -218,17 +226,12 @@ fn test_v0_lock_limit_counts_lookup_addresses() {
     };
     let over = compile(ix.clone(), svm.latest_blockhash());
     assert_eq!(
-        svm.simulate_transaction(over.clone()).unwrap_err().err,
-        TransactionError::TooManyAccountLocks
-    );
-    assert_eq!(
-        svm.send_transaction(over).unwrap_err().err,
-        TransactionError::TooManyAccountLocks
+        simulate_and_send(&mut svm, over),
+        Err(TransactionError::TooManyAccountLocks),
     );
     ix.accounts.pop();
     let at_limit = compile(ix, svm.latest_blockhash());
-    svm.simulate_transaction(at_limit.clone()).unwrap();
-    svm.send_transaction(at_limit).unwrap();
+    simulate_and_send(&mut svm, at_limit).unwrap();
 }
 
 #[test]
@@ -240,17 +243,12 @@ fn test_v1_account_lock_limits() {
     svm.airdrop(&payer_pk, 1_000_000_000_000).unwrap();
 
     let tx_64 = v1_tx_with_accounts(&payer_kp, svm.latest_blockhash(), DEFAULT_LOCK_LIMIT);
-    svm.simulate_transaction(tx_64.clone()).unwrap();
-    svm.send_transaction(tx_64).unwrap();
+    simulate_and_send(&mut svm, tx_64).unwrap();
 
     let tx_65 = v1_tx_with_accounts(&payer_kp, svm.latest_blockhash(), DEFAULT_LOCK_LIMIT + 1);
     assert_eq!(
-        svm.simulate_transaction(tx_65.clone()).unwrap_err().err,
-        TransactionError::TooManyAccountLocks,
-    );
-    assert_eq!(
-        svm.send_transaction(tx_65).unwrap_err().err,
-        TransactionError::TooManyAccountLocks,
+        simulate_and_send(&mut svm, tx_65),
+        Err(TransactionError::TooManyAccountLocks),
     );
 
     // With `increase_tx_v1_account_lock_limit` active: v1 allows up to 96 accounts,
@@ -261,8 +259,7 @@ fn test_v1_account_lock_limits() {
     svm.airdrop(&payer_pk, 1_000_000_000_000).unwrap();
 
     let tx_96 = v1_tx_with_accounts(&payer_kp, svm.latest_blockhash(), V1_INCREASED_LOCK_LIMIT);
-    svm.simulate_transaction(tx_96.clone()).unwrap();
-    svm.send_transaction(tx_96).unwrap();
+    simulate_and_send(&mut svm, tx_96).unwrap();
 
     let tx_97 = v1_tx_with_accounts(
         &payer_kp,
@@ -270,12 +267,8 @@ fn test_v1_account_lock_limits() {
         V1_INCREASED_LOCK_LIMIT + 1,
     );
     assert_eq!(
-        svm.simulate_transaction(tx_97.clone()).unwrap_err().err,
-        TransactionError::TooManyAccountLocks,
-    );
-    assert_eq!(
-        svm.send_transaction(tx_97).unwrap_err().err,
-        TransactionError::TooManyAccountLocks,
+        simulate_and_send(&mut svm, tx_97),
+        Err(TransactionError::TooManyAccountLocks),
     );
 
     let legacy_65 =

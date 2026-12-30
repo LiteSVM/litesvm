@@ -1115,7 +1115,7 @@ impl LiteSVM {
             .programs_cache
             .replenish(program_id, Arc::new(builtin));
 
-        let mut account = AccountSharedData::new_with_data(1, vec![0; 1], &native_loader::id());
+        let mut account = AccountSharedData::new_with_data(1, vec![0], &native_loader::id());
         account.set_executable(true);
         self.accounts.add_account_no_checks(program_id, account);
     }
@@ -1439,7 +1439,7 @@ impl LiteSVM {
 
                 loaded_tx_data_size.increase_calculated_data_size(loaded_size)?;
                 // A loader-v3 program also counts its programdata, once, unless the transaction
-                // loads that account itself:
+                // loads that account itself.
                 if let Some(programdata_address) = programdata_address(&account).filter(|address| {
                     !account_keys.iter().any(|key| key == address)
                         && counted_programdata.insert(*address)
@@ -2174,7 +2174,7 @@ fn programdata_address(account: &AccountSharedData) -> Option<Address> {
 /// Returns the durable nonce account address if `message` is a valid durable
 /// nonce transaction whose nonce account remains writable after write-lock
 /// demotion, matching Agave's consensus/replay path (`check_transactions_before_execution`
-/// + `validate_transaction_nonce`).
+/// and `validate_transaction_nonce`).
 fn durable_nonce_address(message: &SanitizedMessage) -> Option<&Address> {
     let nonce_address = SVMStaticMessage::get_durable_nonce(message, false)?;
     let is_writable = message
