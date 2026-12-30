@@ -1386,7 +1386,12 @@ impl LiteSVM {
                 } else {
                     let is_instruction_account =
                         SVMStaticMessage::is_instruction_account(message, i);
-                    let (loaded_size, mut account) = match self.accounts.get_account(key) {
+                    // Agave filters out zero-lamport fee payers before validation.
+                    let loaded = self
+                        .accounts
+                        .get_account(key)
+                        .filter(|account| i != 0 || account.lamports() > 0);
+                    let (loaded_size, mut account) = match loaded {
                         Some(account) => (
                             TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(account.data().len()),
                             account,

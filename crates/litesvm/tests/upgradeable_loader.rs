@@ -113,9 +113,9 @@ fn mainnet_upgrade_resizes_programdata_to_larger_elf() {
     let authority = payer.pubkey();
     svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
     let program = Address::new_unique();
-    svm.add_program(
+    svm.add_program_from_file(
         program,
-        include_bytes!("../test_programs/target/deploy/failure.so"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test_programs/target/deploy/failure.so"),
     )
     .unwrap();
     let programdata = set_program_upgrade_authority(&mut svm, program, authority);

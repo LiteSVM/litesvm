@@ -138,8 +138,9 @@ up to the account size limit. Disabling the old minimum-size feature no longer
 changes this rule.
 
 Loading a V1–V4 snapshot translates known legacy feature IDs and their feature
-accounts to Agave 4.5 IDs, preserving activation slots. Restore fails rather than
-overwriting an existing account at the new address. V5 snapshots retain their IDs.
+accounts to Agave 4.5 IDs, preserving activation slots. Restore merges aliases
+with matching activation slots and rejects conflicting slots or accounts at the
+same destination. V5 snapshots retain their IDs.
 
 ## Further Reading
 

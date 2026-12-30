@@ -97,16 +97,73 @@ const LEGACY_FEATURE_IDS: &[(Address, Address)] = &[
         Address::from_str_const("5AqsUgSb6cgLizSaNiFn3o9XB7VUtKDtDZfcKEjEDmni"),
         agave_feature_set::set_lamports_per_byte_to_6960::ID,
     ),
+    // V1 snapshots used Agave 3.1.11, 4.0.0 and 4.1.2.
+    (
+        Address::from_str_const("6f2qai82RU7Dutj1WJfRzLJKYA36QWvTa89CR1imgj7N"),
+        agave_feature_set::account_data_direct_mapping::ID,
+    ),
+    (
+        Address::from_str_const("2aQJYqER2aKyb3cZw22v4SL2xMX7vwXBRWfvS4pTrtED"),
+        agave_feature_set::enable_loader_v4::ID,
+    ),
+    (
+        Address::from_str_const("BUwGLeF3Lxyfv1J1wY8biFHBB2hrk2QhbNftQf3VV3cC"),
+        agave_feature_set::enable_sbpf_v3_deployment_and_execution::ID,
+    ),
+    (
+        Address::from_str_const("2oMRZEDWT2tqtYMofhmmfQ8SsjqUFzT6sYXppQDavxwz"),
+        agave_feature_set::enable_extend_program_checked::ID,
+    ),
+    (
+        Address::from_str_const("mustRekeyVm2QHYB3JPefBiU4BY3Z6JkW2k3Scw5GWP"),
+        agave_feature_set::alpenglow::ID,
+    ),
+    (
+        Address::from_str_const("zkesAyFB19sTkX8i9ReoKaMNDA4YNTPYJpZKPDt7FMW"),
+        agave_feature_set::reenable_zk_elgamal_proof_program::ID,
+    ),
+    (
+        Address::from_str_const("shredXP8xLjJWp1AWh3gAFsFn4GSH1vohhCMDHw5koU"),
+        agave_feature_set::discard_unexpected_data_complete_shreds::ID,
+    ),
+    (
+        Address::from_str_const("dcomRRWHXP1FVWPqi9Mm4oxJhF4ehC795SvAtUdA9os"),
+        agave_feature_set::discard_unexpected_data_complete_shreds::ID,
+    ),
+    (
+        Address::from_str_const("2uxQgtKa2ECHGs67Zdj7dgmzn2w9HiqhdcedwCWfYzzq"),
+        agave_feature_set::bls_pubkey_management_in_vote_account::ID,
+    ),
+    (
+        Address::from_str_const("CommissionRate1nBasisPoints1111111111111111"),
+        agave_feature_set::commission_rate_in_basis_points::ID,
+    ),
+    (
+        Address::from_str_const("CustomCommissionCo11ector111111111111111111"),
+        agave_feature_set::custom_commission_collector::ID,
+    ),
+    (
+        Address::from_str_const("DEJmsCntuYqbXtL5z5TxbaxJXFUJAFjf7TqWSF7YWjQg"),
+        agave_feature_set::relax_post_exec_min_balance_check::ID,
+    ),
+    (
+        Address::from_str_const("txv1hPU76QFBVeq3942jJ65e9Em2xbdbCJrzX8sM4U4"),
+        agave_feature_set::enable_tx_v1::ID,
+    ),
 ];
 
 pub(crate) fn migrate(state: &mut LiteSvmState) -> Result<(), PersistenceError> {
     let features = &mut state.feature_set;
     for &(old, current) in LEGACY_FEATURE_IDS {
         if let Some(index) = features.active.iter().position(|gate| gate.address == old) {
-            if features.active.iter().any(|gate| gate.address == current) {
-                return Err(PersistenceError::FeatureAddressConflict(current));
+            if let Some(existing) = features.active.iter().find(|gate| gate.address == current) {
+                if existing.slot != features.active[index].slot {
+                    return Err(PersistenceError::FeatureAddressConflict(current));
+                }
+                features.active.swap_remove(index);
+            } else {
+                features.active[index].address = current;
             }
-            features.active[index].address = current;
             features.inactive.retain(|id| *id != current);
         } else if let Some(index) = features.inactive.iter().position(|id| *id == old) {
             if features.active.iter().any(|gate| gate.address == current) {
@@ -132,4 +189,14 @@ pub(crate) fn migrate(state: &mut LiteSvmState) -> Result<(), PersistenceError> 
         }
     }
     Ok(())
+}
+
+#[test]
+fn legacy_ids_are_unique_and_map_directly_to_current_ids() {
+    let legacy: std::collections::HashSet<_> =
+        LEGACY_FEATURE_IDS.iter().map(|&(old, _)| old).collect();
+    assert_eq!(legacy.len(), LEGACY_FEATURE_IDS.len());
+    for &(_, current) in LEGACY_FEATURE_IDS {
+        assert!(!legacy.contains(&current), "{current} is also a legacy ID");
+    }
 }

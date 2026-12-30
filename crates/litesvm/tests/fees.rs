@@ -38,6 +38,17 @@ fn missing_fee_payer_is_rejected_before_execution() {
 }
 
 #[test_log::test]
+fn zero_lamport_airdrop_payer_is_rejected_before_execution() {
+    let mut svm = LiteSVM::new().with_lamports(0);
+    let recipient = Address::new_unique();
+    assert_eq!(
+        svm.airdrop(&recipient, 1).unwrap_err().err,
+        TransactionError::InvalidAccountForFee
+    );
+    assert!(svm.get_account(&recipient).is_none());
+}
+
+#[test_log::test]
 fn test_fee_payer_insufficient_funds_for_rent() {
     let from_keypair = Keypair::new();
     let from = from_keypair.pubkey();

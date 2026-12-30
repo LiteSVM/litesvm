@@ -225,6 +225,29 @@ mod tests {
     }
 
     #[test]
+    fn legacy_snapshot_merges_only_matching_activation_slots() {
+        let old =
+            solana_address::Address::from_str_const("EBq48m8irRKuE7ZnMTLvLg2UuGSqhe8s8oMqnmja1fJw");
+        let newer =
+            solana_address::Address::from_str_const("expH2ppKPW2ANEdEmAjfhSEcnBQJfmoX4FjuNpe9ttg");
+        let current = agave_feature_set::enable_big_mod_exp_syscall::ID;
+        let mut state = extract_state(&LiteSVM::default()).with_layout::<ComputeBudgetV4Wire>();
+        state.feature_set.active = vec![(old, 42).into(), (newer, 42).into()];
+        let restored = from_bytes(&serialize(V1_STATE_VERSION, &state)).unwrap();
+        let features = restored.get_feature_set_ref();
+        assert_eq!(features.activated_slot(&current), Some(42));
+        assert!(!features.is_active(&old));
+        assert!(!features.is_active(&newer));
+        assert!(!features.inactive().contains(&current));
+
+        state.feature_set.active[1].slot = 43;
+        assert!(matches!(
+            from_bytes(&serialize(V1_STATE_VERSION, &state)),
+            Err(PersistenceError::FeatureAddressConflict(id)) if id == current
+        ));
+    }
+
+    #[test]
     fn legacy_snapshot_migrates_feature_membership_and_account_only_before_v5() {
         let old =
             solana_address::Address::from_str_const("6TkHkRmP7JZy1fdM6fg5uXn76wChQBWGokHBJzrLB3mj");
