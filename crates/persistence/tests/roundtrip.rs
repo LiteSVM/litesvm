@@ -120,6 +120,13 @@ fn config_round_trip() {
 }
 
 #[test]
+fn disabled_transaction_size_check_round_trip() {
+    // LiteSVM::default() leaves the check off, unlike LiteSVM::new().
+    let restored = from_bytes(&to_bytes(&LiteSVM::default()).unwrap()).unwrap();
+    assert!(!restored.get_transaction_size_check());
+}
+
+#[test]
 fn epoch_stakes_round_trip() {
     let mut svm = LiteSVM::new();
     let first_vote_account = Address::new_unique();

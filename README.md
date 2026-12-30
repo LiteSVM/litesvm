@@ -83,7 +83,7 @@ Beyond simple transfers, `litesvm` supports:
 - **Compute budget control** — override compute unit limits and heap size with `with_compute_budget`.
 - **Transaction history** — look up past transactions by signature with `get_transaction`; configure history capacity with `with_transaction_history`.
 - **Sigverify control** — disable signature checking with `with_sigverify(false)` to speed up tests that don't need signing.
-- **Transaction size check** — transactions that are too large for a cluster are rejected by default; allow them with `with_transaction_size_check(false)`.
+- **Transaction size check** — `LiteSVM::new()` rejects transactions that are too large for a cluster; allow them with `with_transaction_size_check(false)`.
 - **Custom syscalls** — register custom BPF syscalls with `with_custom_syscall`.
 - **Register tracing** — capture BPF register traces (requires the `register-tracing` feature flag).
 
@@ -154,6 +154,8 @@ Loading a V1–V4 snapshot translates known legacy feature IDs and their feature
 accounts to Agave 4.5 IDs, preserving activation slots. Restore merges aliases
 with matching activation slots and rejects conflicting slots or accounts at the
 same destination. V5 and later snapshots retain their IDs.
+
+Snapshots older than V6 load with the transaction size check off.
 
 ## Further Reading
 
