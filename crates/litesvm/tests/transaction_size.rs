@@ -81,7 +81,7 @@ fn assert_send_and_simulate_fail_with(
 
 #[test]
 fn size_check_rejects_only_transactions_over_the_limit() {
-    let mut svm = LiteSVM::new().with_transaction_size_check(true);
+    let mut svm = LiteSVM::new();
     let payer = Keypair::new();
     svm.airdrop(&payer.pubkey(), 1_000_000_000).unwrap();
 
@@ -102,7 +102,7 @@ fn size_check_rejects_only_transactions_over_the_limit() {
 
 #[test]
 fn size_check_accepts_a_normal_transfer() {
-    let mut svm = LiteSVM::new().with_transaction_size_check(true);
+    let mut svm = LiteSVM::new();
     let payer = Keypair::new();
     let recipient = solana_address::Address::new_unique();
     svm.airdrop(&payer.pubkey(), 1_000_000_000).unwrap();
@@ -119,8 +119,8 @@ fn size_check_accepts_a_normal_transfer() {
 }
 
 #[test]
-fn size_check_is_disabled_by_default() {
-    let mut svm = LiteSVM::new();
+fn size_check_can_be_disabled() {
+    let mut svm = LiteSVM::new().with_transaction_size_check(false);
     let payer = Keypair::new();
     svm.airdrop(&payer.pubkey(), 1_000_000_000).unwrap();
 

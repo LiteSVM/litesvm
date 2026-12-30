@@ -185,7 +185,9 @@ impl LiteSvm {
     /// Creates the basic test environment.
     #[napi(constructor)]
     pub fn new(env: Env) -> Self {
-        Self::build(&env, LiteSVMOriginal::new(), 0)
+        // Off until the bindings can disable the transaction size check.
+        let inner = LiteSVMOriginal::new().with_transaction_size_check(false);
+        Self::build(&env, inner, 0)
     }
 
     #[napi(factory, js_name = "default")]

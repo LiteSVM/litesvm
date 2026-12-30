@@ -282,7 +282,7 @@ Other things you can do with `litesvm` include:
 
 * Changing the max compute units and other compute budget behaviour using [`.with_compute_budget`](LiteSVM::with_compute_budget).
 * Disable transaction signature checking using [`.with_sigverify(false)`](LiteSVM::with_sigverify).
-* Reject transactions that are too large for a cluster using [`.with_transaction_size_check(true)`](LiteSVM::with_transaction_size_check).
+* Allow transactions that are too large for a cluster using [`.with_transaction_size_check(false)`](LiteSVM::with_transaction_size_check).
 * Find previous transactions using [`.get_transaction`](`LiteSVM::get_transaction`).
 
 ## Feature Flags
@@ -544,7 +544,8 @@ impl LiteSVM {
             .with_feature_accounts()
             .with_default_programs()
             .with_sigverify(true)
-            .with_blockhash_check(true);
+            .with_blockhash_check(true)
+            .with_transaction_size_check(true);
 
         #[cfg(feature = "precompiles")]
         let svm = svm.with_precompiles();
@@ -612,8 +613,9 @@ impl LiteSVM {
     ///
     /// When enabled, sending or simulating a transaction whose serialized size
     /// exceeds Agave's limit (1232 bytes for legacy and v0, 4096 bytes for v1)
-    /// fails with [`TransactionError::SanitizeFailure`]. Disabled by default, so
-    /// tests can run transactions that are too large for a cluster.
+    /// fails with [`TransactionError::SanitizeFailure`]. Enabled by
+    /// [`LiteSVM::new`]; disable it to run transactions that are too large for a
+    /// cluster.
     pub fn with_transaction_size_check(mut self, check: bool) -> Self {
         self.transaction_size_check = check;
         self

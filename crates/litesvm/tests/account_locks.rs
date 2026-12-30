@@ -146,7 +146,7 @@ fn test_account_loaded_twice() {
 
 #[test]
 fn test_too_many_account_locks() {
-    let mut svm = LiteSVM::new();
+    let mut svm = LiteSVM::new().with_transaction_size_check(false);
     let payer_kp = Keypair::new();
     let payer_pk = payer_kp.pubkey();
     svm.airdrop(&payer_pk, 1_000_000_000_000).unwrap();
@@ -167,7 +167,9 @@ fn test_too_many_account_locks() {
 
 #[test]
 fn test_too_many_account_locks_without_sigverify() {
-    let mut svm = LiteSVM::new().with_sigverify(false);
+    let mut svm = LiteSVM::new()
+        .with_transaction_size_check(false)
+        .with_sigverify(false);
     let payer_kp = Keypair::new();
     let payer_pk = payer_kp.pubkey();
     svm.airdrop(&payer_pk, 1_000_000_000_000).unwrap();
@@ -237,7 +239,7 @@ fn test_v0_lock_limit_counts_lookup_addresses() {
 #[test]
 fn test_v1_account_lock_limits() {
     // Default (feature inactive): v1 transactions are capped at 64 accounts.
-    let mut svm = LiteSVM::new();
+    let mut svm = LiteSVM::new().with_transaction_size_check(false);
     let payer_kp = Keypair::new();
     let payer_pk = payer_kp.pubkey();
     svm.airdrop(&payer_pk, 1_000_000_000_000).unwrap();
@@ -255,7 +257,9 @@ fn test_v1_account_lock_limits() {
     // while legacy remains capped at 64.
     let mut feature_set = FeatureSet::default();
     feature_set.activate(&increase_tx_v1_account_lock_limit::ID, 0);
-    let mut svm = LiteSVM::new().with_feature_set(feature_set);
+    let mut svm = LiteSVM::new()
+        .with_transaction_size_check(false)
+        .with_feature_set(feature_set);
     svm.airdrop(&payer_pk, 1_000_000_000_000).unwrap();
 
     let tx_96 = v1_tx_with_accounts(&payer_kp, svm.latest_blockhash(), V1_INCREASED_LOCK_LIMIT);
