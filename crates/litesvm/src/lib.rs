@@ -701,6 +701,9 @@ impl LiteSVM {
     }
 
     /// Set the FeatureSet used by the VM instance.
+    ///
+    /// Programs that are already loaded keep the syscalls and SBPF versions of the
+    /// feature set they were loaded with, so call this before adding programs.
     pub fn with_feature_set(mut self, feature_set: FeatureSet) -> Self {
         self.set_feature_set(feature_set);
         self
@@ -729,6 +732,11 @@ impl LiteSVM {
     fn set_feature_set(&mut self, feature_set: FeatureSet) {
         self.feature_set = feature_set;
         self.reserved_account_keys = Self::reserved_account_keys_for_feature_set(&self.feature_set);
+        // Leave a custom compute budget out, as before this call rebuilt anything: another
+        // call depth hits a debug assert in the VM's stack pool.
+        let compute_budget = self.compute_budget.take();
+        self.accounts.environments = self.create_program_runtime_environments();
+        self.compute_budget = compute_budget;
     }
 
     #[cfg_attr(feature = "nodejs-internal", qualifiers(pub))]
@@ -2403,5 +2411,23 @@ mod tests {
         assert!(cache.get_slot_hashes().is_ok());
         assert!(cache.get_stake_history().is_ok());
         assert!(cache.get_last_restart_slot().is_ok());
+    }
+
+    #[test]
+    fn with_feature_set_updates_the_syscalls() {
+        fn has_syscall(svm: &LiteSVM, name: &str) -> bool {
+            svm.accounts
+                .environments
+                .get_env_for_execution()
+                .get_function_registry()
+                .iter()
+                .any(|(_, (syscall, _))| syscall == name.as_bytes())
+        }
+
+        let svm = LiteSVM::new().with_feature_set(FeatureSet::all_enabled());
+        assert!(has_syscall(&svm, "sol_blake3"));
+
+        let svm = svm.with_feature_set(FeatureSet::default());
+        assert!(!has_syscall(&svm, "sol_blake3"));
     }
 }
