@@ -3,7 +3,8 @@ use {
     solana_account::Account,
     solana_address::{address, Address},
     solana_compute_budget_interface::ComputeBudgetInstruction,
-    solana_instruction::{error::InstructionError, Instruction},
+    solana_instruction::Instruction,
+    solana_instruction_error::InstructionError,
     solana_keypair::Keypair,
     solana_message::Message,
     solana_rent::Rent,
@@ -13,6 +14,39 @@ use {
     solana_transaction_error::TransactionError,
     std::path::PathBuf,
 };
+
+#[test_log::test]
+fn missing_fee_payer_is_rejected_before_execution() {
+    let mut svm = LiteSVM::new();
+    let payer = Keypair::new();
+    let transfer = transfer(&payer.pubkey(), &Address::new_unique(), 1);
+    let tx = Transaction::new(
+        &[&payer],
+        Message::new(&[transfer], Some(&payer.pubkey())),
+        svm.latest_blockhash(),
+    );
+    let signature = tx.signatures[0];
+    assert_eq!(
+        svm.simulate_transaction(tx.clone()).unwrap_err().err,
+        TransactionError::InvalidAccountForFee
+    );
+    assert_eq!(
+        svm.send_transaction(tx).unwrap_err().err,
+        TransactionError::InvalidAccountForFee
+    );
+    assert!(svm.get_transaction(&signature).is_none());
+}
+
+#[test_log::test]
+fn zero_lamport_airdrop_payer_is_rejected_before_execution() {
+    let mut svm = LiteSVM::new().with_lamports(0);
+    let recipient = Address::new_unique();
+    assert_eq!(
+        svm.airdrop(&recipient, 1).unwrap_err().err,
+        TransactionError::InvalidAccountForFee
+    );
+    assert!(svm.get_account(&recipient).is_none());
+}
 
 #[test_log::test]
 fn test_fee_payer_insufficient_funds_for_rent() {

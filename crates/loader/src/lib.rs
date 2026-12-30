@@ -93,7 +93,8 @@ pub fn deploy_upgradeable_program(
     let payer_pk = payer_kp.pubkey();
     let buffer_pk = load_upgradeable_buffer(svm, payer_kp, program_bytes)?;
 
-    let lamports = svm.minimum_balance_for_rent_exemption(program_bytes.len());
+    let lamports =
+        svm.minimum_balance_for_rent_exemption(UpgradeableLoaderState::size_of_program());
     let tx = Transaction::new_signed_with_payer(
         &bpf_loader_upgradeable::deploy_with_max_program_len(
             &payer_pk,
@@ -102,7 +103,6 @@ pub fn deploy_upgradeable_program(
             &payer_pk,
             lamports,
             program_bytes.len() * 2,
-            true,
         )
         .unwrap(),
         Some(&payer_pk),

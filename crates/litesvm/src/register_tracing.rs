@@ -99,9 +99,9 @@ impl DefaultRegisterTracingCallback {
                         .map(|(pid, _)| pid.to_string()),
                 );
 
-                // Collect executable accounts from non-system/non-loader instructions.
-                // These are potential CPI targets that won't appear as top-level program_ids.
-                // This may produce false positives triggering the debugger (an executable
+                // Collect executable and deployed program accounts from non-system/non-loader
+                // instructions. These are potential CPI targets that won't appear as top-level
+                // program_ids. This may produce false positives triggering the debugger (a program
                 // account included in the instruction but never actually CPI'd into).
                 // Without wrapping the CPI syscall (possible with anza-xyz/sbpf#153),
                 // this can't be made more granular.
@@ -123,7 +123,7 @@ impl DefaultRegisterTracingCallback {
                         .filter(|addr| {
                             svm.accounts_db()
                                 .get_account_ref(addr)
-                                .is_some_and(|acc| acc.executable())
+                                .is_some_and(|acc| acc.executable() || svm.is_deployed_program(acc))
                         })
                         .map(ToString::to_string),
                 );

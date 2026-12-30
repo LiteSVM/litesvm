@@ -4,11 +4,12 @@ use {
     solana_account::Account,
     solana_address::{address, Address},
     solana_clock::Clock,
-    solana_instruction::{account_meta::AccountMeta, error::InstructionError, Instruction},
+    solana_instruction::{account_meta::AccountMeta, Instruction},
+    solana_instruction_error::InstructionError,
     solana_keypair::Keypair,
     solana_loader_v3_interface::{
         get_program_data_address,
-        instruction::{upgrade, UpgradeableLoaderInstruction},
+        instruction::{extend_program, upgrade, UpgradeableLoaderInstruction},
         state::UpgradeableLoaderState,
     },
     solana_message::Message,
@@ -59,10 +60,7 @@ fn close_program_ix(
 ) -> Instruction {
     Instruction::new_with_bytes(
         bpf_loader_upgradeable::id(),
-        &UpgradeableLoaderInstruction::serialize(&UpgradeableLoaderInstruction::Close {
-            tombstone: false,
-        })
-        .unwrap(),
+        &UpgradeableLoaderInstruction::serialize(&UpgradeableLoaderInstruction::Close).unwrap(),
         vec![
             AccountMeta::new(programdata_address, false),
             AccountMeta::new(authority, false),
@@ -79,6 +77,78 @@ fn send(svm: &mut LiteSVM, payer: &Keypair, ixs: &[Instruction]) -> Result<(), T
         svm.latest_blockhash(),
     );
     svm.send_transaction(tx).map(|_| ()).map_err(|e| e.err)
+}
+
+#[test_log::test]
+fn mainnet_upgrade_resizes_programdata_to_larger_elf() {
+    let mut svm = LiteSVM::new();
+    let payer = Keypair::new();
+    let authority = payer.pubkey();
+    svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
+    let program = Address::new_unique();
+    let smaller_elf = std::fs::read(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test_programs/target/deploy/failure.so"),
+    )
+    .unwrap();
+    svm.add_program_with_upgrade_authority(program, &smaller_elf, authority)
+        .unwrap();
+    let programdata = get_program_data_address(&program);
+    svm.warp_to_slot(svm.get_sysvar::<Clock>().slot + 1);
+
+    let elf = read_counter_program();
+    let expected_len = UpgradeableLoaderState::size_of_programdata(elf.len());
+    assert!(svm.get_account(&programdata).unwrap().data.len() < expected_len);
+    let buffer = Address::new_unique();
+    let mut data = UpgradeableLoaderState::serialize(&UpgradeableLoaderState::Buffer {
+        authority_address: Some(authority),
+    })
+    .unwrap();
+    data.extend_from_slice(&elf);
+    svm.set_account(
+        buffer,
+        Account {
+            lamports: svm.minimum_balance_for_rent_exemption(data.len()),
+            data,
+            owner: bpf_loader_upgradeable::id(),
+            ..Account::default()
+        },
+    )
+    .unwrap();
+    send(
+        &mut svm,
+        &payer,
+        &[upgrade(&program, &buffer, &authority, &authority)],
+    )
+    .unwrap();
+    let upgraded = svm.get_account(&programdata).unwrap();
+    assert_eq!(upgraded.data.len(), expected_len);
+    assert_eq!(
+        &upgraded.data[UpgradeableLoaderState::size_of_programdata_metadata()..],
+        elf
+    );
+}
+
+#[test_log::test]
+fn extend_program_minimum_applies_even_without_the_legacy_gate() {
+    let mut features = LiteSVM::mainnet_feature_set();
+    features.deactivate(&agave_feature_set::loader_v3_minimum_extend_program_size::ID);
+    let mut svm = LiteSVM::new().with_feature_set(features);
+    let payer = Keypair::new();
+    let authority = payer.pubkey();
+    svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
+    let program = Address::new_unique();
+    svm.add_program_with_upgrade_authority(program, &read_counter_program(), authority)
+        .unwrap();
+    svm.warp_to_slot(svm.get_sysvar::<Clock>().slot + 1);
+    let extend = |bytes| extend_program(&program, Some(&authority), bytes);
+    assert_eq!(
+        send(&mut svm, &payer, &[extend(10_239)]),
+        Err(TransactionError::InstructionError(
+            0,
+            InstructionError::InvalidArgument
+        ))
+    );
+    send(&mut svm, &payer, &[extend(10_240)]).unwrap();
 }
 
 #[test_log::test]
@@ -278,7 +348,6 @@ fn only_a_program_with_an_upgrade_authority_can_be_upgraded() {
                 &buffer_address,
                 &authority,
                 &authority,
-                true,
             )]
         ),
         Err(TransactionError::InstructionError(
@@ -294,7 +363,6 @@ fn only_a_program_with_an_upgrade_authority_can_be_upgraded() {
             &buffer_address,
             &authority,
             &authority,
-            true,
         )],
     )
     .unwrap();

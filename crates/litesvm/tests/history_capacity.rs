@@ -163,3 +163,64 @@ fn resending_a_transaction_does_not_evict_another_entry() {
     assert!(svm.get_transaction(&first_signature).is_some());
     assert!(svm.get_transaction(&second_signature).is_some());
 }
+
+#[test]
+fn retention_stays_exact_across_many_evictions() {
+    for capacity in [1, 2, 3, 5] {
+        let (mut svm, payer, recipient) = fixture(capacity);
+        let mut signatures = Vec::new();
+        for amount in 1..=capacity as u64 * 5 {
+            let tx = transaction(&svm, &payer, &recipient, amount);
+            signatures.push(svm.send_transaction(tx).unwrap().signature);
+            let evicted = signatures.len().saturating_sub(capacity);
+            for (index, signature) in signatures.iter().enumerate() {
+                assert_eq!(
+                    svm.get_transaction(signature).is_some(),
+                    index >= evicted,
+                    "capacity {capacity}, sent {amount}, transaction {index}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn increasing_capacity_does_not_bring_back_evicted_transactions() {
+    let (mut svm, payer, recipient) = fixture(3);
+    let mut signatures = Vec::new();
+    for amount in 1..=5 {
+        let tx = transaction(&svm, &payer, &recipient, amount);
+        signatures.push(svm.send_transaction(tx).unwrap().signature);
+    }
+    svm = svm.with_transaction_history(32);
+    for signature in &signatures[..2] {
+        assert!(svm.get_transaction(signature).is_none());
+    }
+    for signature in &signatures[2..] {
+        assert!(svm.get_transaction(signature).is_some());
+    }
+}
+
+#[test]
+fn resending_an_evicted_transaction_makes_it_the_newest() {
+    let (mut svm, payer, recipient) = fixture(3);
+    let first = transaction(&svm, &payer, &recipient, 1);
+    let first_signature = svm.send_transaction(first.clone()).unwrap().signature;
+    let mut signatures = Vec::new();
+    for amount in 2..=4 {
+        let tx = transaction(&svm, &payer, &recipient, amount);
+        signatures.push(svm.send_transaction(tx).unwrap().signature);
+    }
+    assert!(svm.get_transaction(&first_signature).is_none());
+
+    // The re-send is stored as the newest entry, so it evicts the oldest one.
+    svm.send_transaction(first.clone()).unwrap();
+    assert!(svm.get_transaction(&first_signature).is_some());
+    assert!(svm.get_transaction(&signatures[0]).is_none());
+    assert!(svm.get_transaction(&signatures[1]).is_some());
+    assert!(svm.get_transaction(&signatures[2]).is_some());
+    assert_eq!(
+        svm.send_transaction(first).unwrap_err().err,
+        TransactionError::AlreadyProcessed
+    );
+}

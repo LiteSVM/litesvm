@@ -556,7 +556,7 @@ export declare class TransactionReturnData {
   toString(): string
 }
 
-export declare const enum InstructionErrorFieldless {
+export declare enum InstructionErrorFieldless {
   GenericError = 0,
   InvalidArgument = 1,
   InvalidInstructionData = 2,
@@ -610,6 +610,7 @@ export declare const enum InstructionErrorFieldless {
   MaxInstructionTraceLengthExceeded = 50,
   BuiltinProgramsMustConsumeComputeUnits = 51,
   BorshIoError = 52,
+  BailOut = 53,
 }
 
 export interface SlotHashInput {
@@ -617,14 +618,14 @@ export interface SlotHashInput {
   hash: string
 }
 
-export declare const enum SlotHistoryCheck {
+export declare enum SlotHistoryCheck {
   Future = 0,
   TooOld = 1,
   Found = 2,
   NotFound = 3,
 }
 
-export declare const enum TransactionErrorFieldless {
+export declare enum TransactionErrorFieldless {
   AccountInUse = 0,
   AccountLoadedTwice = 1,
   AccountNotFound = 2,
@@ -660,4 +661,5 @@ export declare const enum TransactionErrorFieldless {
   UnbalancedTransaction = 32,
   ProgramCacheHitMaxLimit = 33,
   CommitCancelled = 34,
+  BailOut = 35,
 }

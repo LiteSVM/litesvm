@@ -21,11 +21,14 @@ jobs:
     name: Test Suite
     runs-on: ubuntu-latest
     env:
-      AGAVE_VERSION: v4.3.2
+      CARGO_BUILD_SBF_VERSION: "4.5.0"
       RUST_BACKTRACE: 1
     steps:
       - name: Checkout sources
         uses: actions/checkout@v7
+        with:
+          # The first parent of the PR merge commit is the base branch.
+          fetch-depth: 2
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -33,25 +36,53 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
 
+      # Keep this check: `cargo build-sbf -- --locked` updates a stale lockfile
+      # before the inner cargo build sees `--locked`.
+      - name: Check test program lockfile
+        working-directory: crates/litesvm/test_programs
+        run: cargo metadata --locked --format-version 1 > /dev/null
+
       - name: Cache compiled test programs
         id: test-programs-cache
         uses: actions/cache@v6
         with:
           path: crates/litesvm/test_programs/target/deploy
-          key: test-programs-${{ env.AGAVE_VERSION }}-${{ hashFiles('crates/litesvm/test_programs/**', '!crates/litesvm/test_programs/target/**') }}
+          key: test-programs-cargo-build-sbf-${{ env.CARGO_BUILD_SBF_VERSION }}-${{ hashFiles('crates/litesvm/test_programs/**', '!crates/litesvm/test_programs/target/**') }}
 
-      - name: Install Agave CLI and build test programs
+      - name: Install cargo-build-sbf and build test programs
         if: steps.test-programs-cache.outputs.cache-hit != 'true'
         run: |
-          sh -c "$(curl -sSfL https://release.anza.xyz/${AGAVE_VERSION}/install)"
-          export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
-          cd crates/litesvm/test_programs && cargo build-sbf
+          cargo install "cargo-build-sbf@${CARGO_BUILD_SBF_VERSION}" --locked
+          cd crates/litesvm/test_programs && cargo build-sbf -- --locked
 
       - name: Run tests
-        run: cargo test --features precompiles
+        run: cargo test --locked --features precompiles
+
+      - name: Run register tracing tests
+        run: cargo test --locked -p litesvm --features register-tracing --test counter_test
 
       - name: Run SPL tests
-        run: cargo test -p litesvm-token --features token-2022
+        run: cargo test --locked -p litesvm-token --features token-2022
+
+      - name: Report LiteSVM dependency changes
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        run: |
+          base=$(mktemp -d)
+          git archive HEAD^1 | tar -x -C "$base"
+          count_dependencies() {
+            cargo tree --locked -p litesvm --target all --edges normal,build --prefix none "$@" |
+              awk 'NR == 1 { root = $0; next } { sub(/ \(\*\)$/, "") } NF && $0 != root' | sort -u | wc -l
+          }
+          for features in default all; do
+            flags=()
+            if [[ "$features" == all ]]; then flags+=(--all-features); fi
+            before=$(count_dependencies --manifest-path "$base/Cargo.toml" "${flags[@]}")
+            after=$(count_dependencies "${flags[@]}")
+            printf 'LiteSVM dependencies (%s features, all targets) %d → %d (%+d)\n\n' \
+              "$features" "$before" "$after" "$((after - before))" >> "$GITHUB_STEP_SUMMARY"
+          done
 
   lints:
     name: Lints
@@ -77,7 +108,18 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Run cargo clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Check LiteSVM with all features
+        run: cargo check --locked -p litesvm --lib --all-features
+
+      - name: Reject solana-instruction 3.5.0 without the v4 type re-exports
+        run: |
+          if output=$(cargo update --offline --dry-run -p solana-instruction@3 --precise 3.5.0 2>&1); then
+            echo "Downstream builds could resolve incompatible Instruction types"
+            exit 1
+          fi
+          grep -F 'solana-instruction = "^3.5.1"' <<< "$output"
 
   audit:
     name: Security Audit
@@ -127,3 +169,10 @@ jobs:
 
       - name: Build VitePress docs
         run: yarn predocs && yarn docs:build
+
+      - name: Smoke test default Node register tracing
+        run: |
+          yarn napi build --platform --output-dir litesvm --dts internal.d.ts --js internal.js -- --locked
+          export SBF_TRACE_DIR="$(mktemp -d)"
+          node -r ts-node/register -r tsconfig-paths/register --test tests/counter.test.ts
+          test -s "$(find "$SBF_TRACE_DIR" -name '*.regs' -print -quit)"

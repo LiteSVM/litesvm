@@ -1,7 +1,7 @@
 use solana_address::Address;
 
 /// Feature gates currently activated on Solana mainnet-beta, paired with their
-/// activation slot, sourced from the cluster on 2026-12-13.
+/// activation slot, sourced from the cluster on 2026-12-29.
 pub const MAINNET_ACTIVE_FEATURES: &[(Address, u64)] = &[
     (agave_feature_set::deprecate_rewards_sysvar::ID, 55728001),
     (agave_feature_set::pico_inflation::ID, 57456000),
@@ -572,7 +572,7 @@ pub const MAINNET_ACTIVE_FEATURES: &[(Address, u64)] = &[
         328320000,
     ),
     (
-        agave_feature_set::enable_transaction_loading_failure_fees::ID,
+        agave_feature_set::relax_transaction_loading_constraints::ID,
         327024000,
     ),
     (
@@ -661,6 +661,7 @@ pub const MAINNET_ACTIVE_FEATURES: &[(Address, u64)] = &[
     (agave_feature_set::raise_account_cu_limit::ID, 379296000),
     (agave_feature_set::delay_commission_updates::ID, 428112000),
     (agave_feature_set::enforce_fixed_fec_set::ID, 403920000),
+    (agave_feature_set::enforce_correct_proof_size::ID, 476928000),
     (
         agave_feature_set::provide_instruction_data_offset_in_vm_r2::ID,
         410400000,
@@ -767,5 +768,14 @@ pub const MAINNET_ACTIVE_FEATURES: &[(Address, u64)] = &[
     (
         agave_feature_set::upgrade_bpf_stake_program_to_v5_1::ID,
         443232000,
+    ),
+    (agave_feature_set::remove_inactive_stakes::ID, 477360000),
+    (
+        agave_feature_set::loader_v3_set_program_data_to_elf_length::ID,
+        480384000,
+    ),
+    (
+        agave_feature_set::loaderv3_programdata_size_floor::ID,
+        466128000,
     ),
 ];

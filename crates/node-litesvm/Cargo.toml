@@ -1,7 +1,7 @@
 [package]
 edition = "2021"
 name = "litesvm-node"
-version = "1.6.5"
+version = "1.6.6"
 include = ["/src", "build.rs"]
 publish = false
 repository = "https://github.com/LiteSVM/litesvm"
@@ -9,7 +9,7 @@ license = "MIT"
 
 [features]
 default = ["register-tracing"]
-sbpf-debugger = ["litesvm/sbpf-debugger"]
+sbpf-debugger = ["litesvm/sbpf-debugger", "register-tracing"]
 register-tracing = ["litesvm/register-tracing"]
 
 [lib]
@@ -31,6 +31,7 @@ solana-epoch-rewards.workspace = true
 solana-epoch-schedule.workspace = true
 solana-hash.workspace = true
 solana-instruction.workspace = true
+solana-instruction-error.workspace = true
 solana-last-restart-slot.workspace = true
 solana-message.workspace = true
 solana-rent.workspace = true

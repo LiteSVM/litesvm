@@ -267,12 +267,14 @@ by `txsig` and `program_id` with the `==`, `!=`, `||`, and `&&` operators.
 For example: `SBF_TRACE_FILTER="txsig == A && (program_id == B || program_id == C)"`.
 
 Once enabled register tracing can't be changed afterwards because in nature
-it's baked into the program executables at load time. Yet a user may want a
-more fine-grained control over when register tracing data should be
-collected - for example, only for a specific instruction. Such control could
-be achieved by resetting the invocation callback to
-`EmptyInvocationInspectCallback` and later by restoring it to
-`DefaultRegisterTracingCallback`.
+it's baked into the program executables at load time. Note that starting with
+`solana-sbpf` 0.27 (Agave 4.5), enabling the `register-tracing` Cargo feature
+activates `solana-sbpf/tracer` at compile time, so every executed SBPF
+instruction records a register trace entry regardless of the runtime
+`enable_register_tracing` flag. Only enable the `register-tracing` Cargo
+feature when you want tracing. For fine-grained control over which traces are
+persisted, reset the invocation callback to `EmptyInvocationInspectCallback`
+and restore `DefaultRegisterTracingCallback` as needed.
 
 ## Other features
 
@@ -356,9 +358,11 @@ use {
     solana_fee::FeeFeatures,
     solana_fee_structure::FeeStructure,
     solana_hash::Hash,
+    solana_instruction::AccountMeta,
     solana_keypair::Keypair,
     solana_last_restart_slot::LastRestartSlot,
     solana_loader_v3_interface::state::UpgradeableLoaderState,
+    solana_loader_v4_interface::state::LoaderV4State,
     solana_message::{Message, SanitizedMessage, VersionedMessage},
     solana_native_token::LAMPORTS_PER_SOL,
     solana_nonce::{
@@ -369,7 +373,7 @@ use {
     solana_program_runtime::{
         invoke_context::{BuiltinFunctionRegisterer, EnvironmentConfig, InvokeContext},
         loaded_programs::{ProgramRuntimeEnvironment, ProgramRuntimeEnvironments},
-        program_cache_entry::ProgramCacheEntry,
+        program_cache_entry::{ProgramCacheEntry, ProgramCacheEntryOwner},
         program_metrics::LoadProgramMetrics,
         solana_sbpf::program::BuiltinProgram,
     },
@@ -379,25 +383,26 @@ use {
         bpf_loader, bpf_loader_deprecated, bpf_loader_upgradeable, config as config_program,
         loader_v4, native_loader, system_program,
     },
+    solana_sha256_hasher::Hasher,
     solana_signature::Signature,
     solana_signer::Signer,
-    solana_slot_hashes::SlotHashes,
+    solana_slot_hashes::{SlotHash, SlotHashes},
     solana_slot_history::SlotHistory,
     solana_stake_history::StakeHistory,
     solana_svm_log_collector::LogCollector,
     solana_svm_timings::ExecuteTimings,
-    solana_svm_transaction::svm_message::{SVMMessage, SVMStaticMessage},
+    solana_svm_transaction::svm_message::SVMStaticMessage,
     solana_syscalls::create_program_runtime_environment,
     solana_system_program::{get_system_account_kind, SystemAccountKind},
     solana_sysvar::Sysvar,
     solana_sysvar_id::SysvarId,
     solana_transaction::{
-        sanitized::{MessageHash, SanitizedTransaction, MAX_TX_ACCOUNT_LOCKS},
+        sanitized::{MessageHash, SanitizedTransaction},
         versioned::VersionedTransaction,
     },
     solana_transaction_context::{
-        transaction::{ExecutionRecord, TransactionContext},
-        IndexOfAccount,
+        transaction::{ComputeMeter, ExecutionRecord, TransactionContext},
+        DropOnBailOut, IndexOfAccount,
     },
     solana_transaction_error::TransactionError,
     std::{cell::RefCell, path::Path, rc::Rc, sync::Arc},
@@ -454,6 +459,7 @@ const PROGRAM_OWNERS: [Address; 4] = [
 pub struct LiteSVM {
     accounts: AccountsDb,
     airdrop_kp: [u8; 64],
+    airdrop_nonce: u64,
     feature_set: FeatureSet,
     reserved_account_keys: ReservedAccountKeys,
     latest_blockhash: Hash,
@@ -496,6 +502,7 @@ impl LiteSVM {
         let mut svm = Self {
             accounts: Default::default(),
             airdrop_kp: Keypair::new().to_bytes(),
+            airdrop_nonce: 0,
             reserved_account_keys: Self::reserved_account_keys_for_feature_set(&feature_set),
             feature_set,
             latest_blockhash: create_blockhash(b"genesis"),
@@ -547,12 +554,14 @@ impl LiteSVM {
     #[cfg(feature = "register-tracing")]
     /// Create a test environment with debugging features.
     ///
-    /// This constructor allows enabling low-level VM debugging capabilities,
-    /// such as register tracing, which are baked into program executables at
-    /// load time and cannot be changed afterwards.
+    /// Note that enabling the `register-tracing` Cargo feature turns on
+    /// `solana-sbpf/tracer` at compile time, so VM register traces are recorded
+    /// on every executed SBPF instruction even when `enable_register_tracing`
+    /// is `false`. The boolean controls symbol/section labels and whether the
+    /// default trace callback inspects and writes the collected traces.
     ///
     /// When `enable_register_tracing` is `true`:
-    /// - Programs are loaded with register tracing support
+    /// - Programs are loaded with symbol and section labels
     /// - A default [`DefaultRegisterTracingCallback`] is installed
     /// - Trace data is written to `SBF_TRACE_DIR` (or `target/sbf/trace` by
     ///   default)
@@ -663,7 +672,7 @@ impl LiteSVM {
             }
             self.set_sysvar(&rent_account);
         }
-        self.set_sysvar(&SlotHashes::new(&[(
+        self.set_sysvar(&SlotHashes::new(&[SlotHash::new(
             self.accounts.sysvar_cache.get_clock().unwrap().slot,
             latest_blockhash,
         )]));
@@ -679,8 +688,7 @@ impl LiteSVM {
             let mut data = [0; 17];
             data[8..16].copy_from_slice(&0.25_f64.to_le_bytes());
             data[16] = ((5 * u8::MAX as usize) / 100) as u8;
-            let mut account = AccountSharedData::new(1, data.len(), &config_program::id());
-            account.data_as_mut_slice().copy_from_slice(&data);
+            let account = AccountSharedData::new_with_data(1, data.to_vec(), &config_program::id());
             self.accounts
                 .add_account_no_checks(solana_sdk_ids::stake::config::id(), account);
         }
@@ -749,26 +757,37 @@ impl LiteSVM {
 
     #[cfg_attr(feature = "nodejs-internal", qualifiers(pub))]
     fn set_builtins(&mut self) {
-        let (lamports, rent_epoch) = solana_account::DUMMY_INHERITABLE_ACCOUNT_FIELDS;
+        self.register_builtins(false);
+    }
+
+    fn register_builtins(&mut self, preserve_existing_accounts: bool) {
         for builtin in BUILTINS.iter().filter(|builtin| {
             builtin
                 .enable_feature_id
                 .is_none_or(|x| self.feature_set.is_active(&x))
         }) {
-            let loaded_program = ProgramCacheEntry::new_builtin(0, builtin.register_fn);
+            let loaded_program = ProgramCacheEntry::new_builtin(builtin.register_fn);
             self.accounts
                 .programs_cache
                 .replenish(builtin.program_id, Arc::new(loaded_program));
-            self.accounts.add_account_no_checks(
-                builtin.program_id,
-                AccountSharedData::from(Account {
-                    lamports,
-                    owner: native_loader::id(),
-                    data: builtin.name.as_bytes().to_vec(),
-                    executable: true,
-                    rent_epoch,
-                }),
+            if preserve_existing_accounts
+                && self
+                    .accounts
+                    .get_account_ref(&builtin.program_id)
+                    .is_some_and(|account| {
+                        account.executable() && native_loader::check_id(account.owner())
+                    })
+            {
+                continue;
+            }
+            let mut account = AccountSharedData::new_with_data(
+                1,
+                builtin.name.as_bytes().to_vec(),
+                &native_loader::id(),
             );
+            account.set_executable(true);
+            self.accounts
+                .add_account_no_checks(builtin.program_id, account);
         }
 
         self.accounts.environments = self.create_program_runtime_environments();
@@ -786,7 +805,7 @@ impl LiteSVM {
     fn set_lamports(&mut self, lamports: u64) {
         self.accounts.add_account_no_checks(
             self.airdrop_pubkey(),
-            AccountSharedData::new(lamports, 0, &system_program::id()),
+            AccountSharedData::empty(lamports, &system_program::id()),
         );
     }
 
@@ -1016,7 +1035,8 @@ impl LiteSVM {
         } else {
             wincode::serialized_size(&sysvar).unwrap() as usize
         };
-        let mut account = AccountSharedData::new(1, len, &solana_sdk_ids::sysvar::id());
+        let mut account =
+            AccountSharedData::new_with_data(1, vec![0; len], &solana_sdk_ids::sysvar::id());
         wincode::serialize_into(account.data_as_mut_slice(), sysvar).unwrap();
         self.accounts.add_account(T::id(), account).unwrap();
     }
@@ -1043,42 +1063,59 @@ impl LiteSVM {
         Keypair::try_from(self.airdrop_kp.as_slice()).unwrap()
     }
 
+    fn airdrop_reference_address(nonce: u64) -> Address {
+        let mut hasher = Hasher::default();
+        hasher.hash(b"litesvm:airdrop-nonce:");
+        hasher.hash(&nonce.to_le_bytes());
+        Address::new_from_array(hasher.result().to_bytes())
+    }
+
     /// Airdrops the account with the lamports specified.
+    ///
+    /// Repeating an airdrop adds the lamports again, and each airdrop has its own signature and
+    /// history entry.
     pub fn airdrop(&mut self, address: &Address, lamports: u64) -> TransactionResult {
         let payer = self.airdrop_keypair();
-        let tx = VersionedTransaction::try_new(
-            VersionedMessage::Legacy(Message::new_with_blockhash(
-                &[solana_system_interface::instruction::transfer(
-                    &payer.pubkey(),
-                    address,
-                    lamports,
-                )],
-                Some(&payer.pubkey()),
-                &self.latest_blockhash,
-            )),
-            &[payer],
-        )
-        .unwrap();
+        let payer_pubkey = payer.pubkey();
+        let build_tx = |reference: Option<Address>| {
+            let mut ix =
+                solana_system_interface::instruction::transfer(&payer_pubkey, address, lamports);
+            if let Some(reference) = reference {
+                ix.accounts
+                    .push(AccountMeta::new_readonly(reference, false));
+            }
+            VersionedTransaction::try_new(
+                VersionedMessage::Legacy(Message::new_with_blockhash(
+                    &[ix],
+                    Some(&payer_pubkey),
+                    &self.latest_blockhash,
+                )),
+                &[&payer],
+            )
+            .unwrap()
+        };
+
+        // A repeated airdrop builds a transaction that was already processed. An extra account,
+        // which the system program ignores, gives it a new signature.
+        let mut tx = build_tx(None);
+        while self.history.check_transaction(&tx.signatures[0]) {
+            let nonce = self.airdrop_nonce;
+            self.airdrop_nonce = self.airdrop_nonce.wrapping_add(1);
+            tx = build_tx(Some(Self::airdrop_reference_address(nonce)));
+        }
 
         self.send_transaction(tx)
     }
 
     /// Adds a builtin program to the test environment.
     pub fn add_builtin(&mut self, program_id: Address, entrypoint: BuiltinFunctionRegisterer) {
-        let builtin = ProgramCacheEntry::new_builtin(
-            self.accounts
-                .sysvar_cache
-                .get_clock()
-                .unwrap_or_default()
-                .slot,
-            entrypoint,
-        );
+        let builtin = ProgramCacheEntry::new_builtin(entrypoint);
 
         self.accounts
             .programs_cache
             .replenish(program_id, Arc::new(builtin));
 
-        let mut account = AccountSharedData::new(1, 1, &native_loader::id());
+        let mut account = AccountSharedData::new_with_data(1, vec![0], &native_loader::id());
         account.set_executable(true);
         self.accounts.add_account_no_checks(program_id, account);
     }
@@ -1109,7 +1146,7 @@ impl LiteSVM {
             .unwrap_or_default()
             .slot;
 
-        if bpf_loader_upgradeable::check_id(loader_id) {
+        let accounts = if bpf_loader_upgradeable::check_id(loader_id) {
             let (programdata_address, _bump) =
                 Address::find_program_address(&[program_id.as_ref()], loader_id);
 
@@ -1128,9 +1165,8 @@ impl LiteSVM {
             programdata_data[programdata_metadata_len..].copy_from_slice(program_bytes);
 
             let programdata_lamports = self.minimum_balance_for_rent_exemption(programdata_len);
-            let mut programdata_account =
-                AccountSharedData::new(programdata_lamports, programdata_len, loader_id);
-            programdata_account.set_data_from_slice(&programdata_data);
+            let programdata_account =
+                AccountSharedData::new_with_data(programdata_lamports, programdata_data, loader_id);
 
             let program_account_data =
                 UpgradeableLoaderState::serialize(&UpgradeableLoaderState::Program {
@@ -1141,27 +1177,26 @@ impl LiteSVM {
             let program_lamports =
                 self.minimum_balance_for_rent_exemption(program_account_data.len());
             let mut program_account =
-                AccountSharedData::new(program_lamports, program_account_data.len(), loader_id);
+                AccountSharedData::new_with_data(program_lamports, program_account_data, loader_id);
             program_account.set_executable(true);
-            program_account.set_data_from_slice(&program_account_data);
 
-            self.accounts
-                .add_account_no_checks(programdata_address, programdata_account);
-            self.accounts
-                .add_account_no_checks(program_id, program_account);
+            vec![
+                (programdata_address, programdata_account),
+                (program_id, program_account),
+            ]
         } else if bpf_loader::check_id(loader_id) || bpf_loader_deprecated::check_id(loader_id) {
             let program_len = program_bytes.len();
             let lamports = self.minimum_balance_for_rent_exemption(program_len);
-            let mut account = AccountSharedData::new(lamports, program_len, loader_id);
+            let mut account =
+                AccountSharedData::new_with_data(lamports, program_bytes.to_vec(), loader_id);
             account.set_executable(true);
-            account.set_data_from_slice(program_bytes);
 
-            self.accounts.add_account_no_checks(program_id, account);
+            vec![(program_id, account)]
         } else {
             return Err(LiteSVMError::InvalidLoader(format!(
                 "Unsupported loader: {loader_id}"
             )));
-        }
+        };
 
         let program_runtime_for_deployment =
             self.accounts.environments.get_env_for_deployment().clone();
@@ -1184,6 +1219,10 @@ impl LiteSVM {
         }
         .map_err(|e| LiteSVMError::ProgramLoad(e.to_string()))?;
 
+        // Only write the accounts once the program has loaded, so a failure changes nothing.
+        for (address, account) in accounts {
+            self.accounts.add_account_no_checks(address, account);
+        }
         self.accounts
             .programs_cache
             .replenish(program_id, Arc::new(loaded_program));
@@ -1259,7 +1298,7 @@ impl LiteSVM {
         accounts: Vec<(Address, AccountSharedData)>,
         number_of_top_level_instructions: usize,
     ) -> TransactionContext<'_> {
-        TransactionContext::new(
+        TransactionContext::new_with_feature_flags(
             accounts,
             self.accounts
                 .sysvar_cache
@@ -1270,7 +1309,26 @@ impl LiteSVM {
             compute_budget.max_instruction_stack_depth,
             compute_budget.max_instruction_trace_length,
             number_of_top_level_instructions,
+            ComputeMeter::new(compute_budget.compute_unit_limit),
+            DropOnBailOut::Disabled,
         )
+    }
+
+    fn transaction_account_lock_limit(&self, message: &SanitizedMessage) -> usize {
+        const DEFAULT_TX_ACCOUNT_LOCKS: usize = 64;
+        const V1_TX_ACCOUNT_LOCKS: usize = 96;
+        match message {
+            SanitizedMessage::V1(_)
+                if self
+                    .feature_set
+                    .is_active(&agave_feature_set::increase_tx_v1_account_lock_limit::ID) =>
+            {
+                V1_TX_ACCOUNT_LOCKS
+            }
+            SanitizedMessage::Legacy(_) | SanitizedMessage::V0(_) | SanitizedMessage::V1(_) => {
+                DEFAULT_TX_ACCOUNT_LOCKS
+            }
+        }
     }
 
     fn sanitize_transaction(
@@ -1288,7 +1346,7 @@ impl LiteSVM {
         .inspect_err(|_| log::error!("Transaction sanitization failed"))?;
         SanitizedTransaction::validate_account_locks(
             tx.message(),
-            get_transaction_account_lock_limit(self),
+            self.transaction_account_lock_limit(tx.message()),
         )?;
         if verify {
             tx.verify()?;
@@ -1336,6 +1394,14 @@ impl LiteSVM {
             LoadedTransactionDataSize::with_max_size(tx_config.loaded_accounts_data_size_limit);
 
         let mut pre_rent_state_infos = Vec::with_capacity(account_keys.len());
+        let programdata_floor = if self
+            .feature_set
+            .is_active(&agave_feature_set::loaderv3_programdata_size_floor::ID)
+        {
+            TRANSACTION_ACCOUNT_BASE_SIZE + UpgradeableLoaderState::size_of_programdata_metadata()
+        } else {
+            0
+        };
         let mut counted_programdata = HashSet::new();
         let maybe_accounts = account_keys
             .iter()
@@ -1349,24 +1415,24 @@ impl LiteSVM {
                 } else {
                     let is_instruction_account =
                         SVMStaticMessage::is_instruction_account(message, i);
-                    let (loaded_size, mut account) = self
+                    // Agave filters out zero-lamport fee payers before validation.
+                    let loaded = self
                         .accounts
                         .get_account(key)
-                        .map(|acc| {
-                            (
-                                TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(acc.data().len()),
-                                acc,
-                            )
-                        })
-                        .unwrap_or_else(|| {
-                            let mut default_account = AccountSharedData::default();
-                            default_account.set_rent_epoch(u64::MAX);
-                            (default_account.data().len(), default_account)
-                        });
+                        .filter(|account| i != 0 || account.lamports() > 0);
+                    let (loaded_size, mut account) = match loaded {
+                        Some(account) => (
+                            TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(account.data().len()),
+                            account,
+                        ),
+                        None if i == 0 => return Err(TransactionError::InvalidAccountForFee),
+                        None => (0, AccountSharedData::default()),
+                    };
                     if message.is_writable(i)
                         && account.rent_epoch() != u64::MAX
                         && rent.is_exempt(account.lamports(), account.data().len())
                     {
+                        #[allow(deprecated)]
                         account.set_rent_epoch(u64::MAX);
                     }
                     if !validated_fee_payer && (!message.is_invoked(i) || is_instruction_account) {
@@ -1402,18 +1468,19 @@ impl LiteSVM {
 
                 loaded_tx_data_size.increase_calculated_data_size(loaded_size)?;
                 // A loader-v3 program also counts its programdata, once, unless the transaction
-                // loads that account itself:
-                // https://github.com/anza-xyz/agave/blob/v4.2.0/svm/src/account_loader.rs#L543-L563
+                // loads that account itself.
                 if let Some(programdata_address) = programdata_address(&account).filter(|address| {
                     !account_keys.iter().any(|key| key == address)
-                        && !counted_programdata.contains(address)
+                        && counted_programdata.insert(*address)
                 }) {
-                    if let Some(programdata) = self.accounts.get_account_ref(&programdata_address) {
-                        counted_programdata.insert(programdata_address);
-                        loaded_tx_data_size.increase_calculated_data_size(
-                            TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(programdata.data().len()),
-                        )?;
-                    }
+                    let size = self.accounts.get_account_ref(&programdata_address).map_or(
+                        0,
+                        |programdata| {
+                            TRANSACTION_ACCOUNT_BASE_SIZE.saturating_add(programdata.data().len())
+                        },
+                    );
+                    loaded_tx_data_size
+                        .increase_calculated_data_size(size.max(programdata_floor))?;
                 }
                 Ok((*key, account))
             })
@@ -1433,6 +1500,9 @@ impl LiteSVM {
                 loaded_tx_data_size.size(),
             );
         }
+        let remove_executable_flag_checks = self
+            .feature_set
+            .is_active(&agave_feature_set::remove_accounts_executable_flag_checks::ID);
         let maybe_program_indices = tx
             .message()
             .instructions()
@@ -1450,7 +1520,10 @@ impl LiteSVM {
                     error!("Program account {program_id} not found.");
                     return Err(TransactionError::ProgramAccountNotFound);
                 }
-                if !program_account.executable() {
+                // Agave no longer checks the executable flag once
+                // `remove_accounts_executable_flag_checks` is active:
+                // https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/account_loader.rs#L604-L616
+                if !program_account.executable() && !remove_executable_flag_checks {
                     error!("Program account {program_id} is not executable.");
                     return Err(TransactionError::InvalidProgramForExecution);
                 }
@@ -1474,6 +1547,24 @@ impl LiteSVM {
             // Only the invocation inspect callback consumes the indices.
             #[cfg_attr(not(feature = "invocation-inspect-callback"), allow(unused_variables))]
             Ok(program_indices) => {
+                if remove_executable_flag_checks {
+                    // LiteSVM's persistent cache only loads executable accounts, but Agave
+                    // caches every transaction account that is a deployed program, whatever
+                    // its executable flag, so it can be called directly or through CPI:
+                    // https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/program_loader.rs#L242-L296
+                    let slot = self.accounts.sysvar_cache.get_clock().map_or(0, |c| c.slot);
+                    for (address, account) in &accounts {
+                        if account.executable() || !self.is_deployed_program(account) {
+                            continue;
+                        }
+                        let program = self.accounts.load_program(account).unwrap_or_else(|_| {
+                            let owner = ProgramCacheEntryOwner::try_from(account.owner())
+                                .expect("a deployed program is owned by a loader");
+                            ProgramCacheEntry::new_closed_tombstone(slot, owner)
+                        });
+                        program_cache_for_tx_batch.replenish(*address, Arc::new(program));
+                    }
+                }
                 let mut context = self.create_transaction_context(
                     compute_budget,
                     accounts,
@@ -1539,6 +1630,30 @@ impl LiteSVM {
         }
     }
 
+    /// Whether Agave would load `account` as a program: it skips a loader-owned
+    /// account whose deployment slot it cannot read, like a loader-v3 buffer:
+    /// https://github.com/anza-xyz/agave/blob/v4.3.2/svm/src/program_loader.rs#L198-L239
+    fn is_deployed_program(&self, account: &AccountSharedData) -> bool {
+        let owner = account.owner();
+        if bpf_loader::check_id(owner) || bpf_loader_deprecated::check_id(owner) {
+            account.data().starts_with(b"\x7fELF")
+        } else if bpf_loader_upgradeable::check_id(owner) {
+            programdata_address(account)
+                .and_then(|address| self.accounts.get_account_ref(&address))
+                .is_some_and(|programdata| {
+                    bpf_loader_upgradeable::check_id(programdata.owner())
+                        && matches!(
+                            UpgradeableLoaderState::deserialize_from(programdata.data()),
+                            Ok(UpgradeableLoaderState::ProgramData { .. })
+                        )
+                })
+        } else if loader_v4::check_id(owner) {
+            account.data().len() >= LoaderV4State::program_data_offset()
+        } else {
+            false
+        }
+    }
+
     fn execute_sanitized_transaction(
         &mut self,
         sanitized_tx: &SanitizedTransaction,
@@ -1567,7 +1682,7 @@ impl LiteSVM {
             return;
         }
         let message = tx.message();
-        let Some(nonce_account) = SVMMessage::get_durable_nonce(message)
+        let Some(nonce_account) = durable_nonce_address(message)
             .and_then(|nonce_address| self.accounts.inner.get_mut(nonce_address))
         else {
             return;
@@ -1815,7 +1930,7 @@ impl LiteSVM {
         let mut hash = slot_hashes
             .slot_hashes()
             .first()
-            .map(|(_, hash)| *hash)
+            .map(|entry| entry.hash)
             .unwrap_or(self.latest_blockhash);
         let first_slot = new_slot
             .saturating_sub(solana_slot_hashes::MAX_ENTRIES as u64)
@@ -1860,7 +1975,7 @@ impl LiteSVM {
     }
 
     fn check_message_for_nonce(&self, message: &SanitizedMessage) -> bool {
-        SVMMessage::get_durable_nonce(message)
+        durable_nonce_address(message)
             .and_then(|nonce_address| self.accounts.get_account_ref(nonce_address))
             .and_then(|nonce_account| {
                 solana_nonce_account::verify_nonce_account(
@@ -1983,7 +2098,7 @@ impl LiteSVM {
     }
 
     #[cfg(feature = "persistence-internal")]
-    pub fn transaction_history_entries(&self) -> &IndexMap<Signature, TransactionResult> {
+    pub fn transaction_history_entries(&self) -> IndexMap<Signature, TransactionResult> {
         self.history.entries()
     }
 
@@ -2037,7 +2152,7 @@ impl LiteSVM {
     #[cfg(feature = "persistence-internal")]
     pub fn rebuild_caches(&mut self) -> Result<(), LiteSVMError> {
         self.reserved_account_keys = Self::reserved_account_keys_for_feature_set(&self.feature_set);
-        self.set_builtins();
+        self.register_builtins(true);
         self.accounts.rebuild_sysvar_cache();
         self.accounts.load_all_existing_programs()?;
         Ok(())
@@ -2085,16 +2200,18 @@ fn programdata_address(account: &AccountSharedData) -> Option<Address> {
     }
 }
 
-/// Get the max number of accounts that a transaction may lock in this block
-fn get_transaction_account_lock_limit(svm: &LiteSVM) -> usize {
-    if svm
-        .feature_set
-        .is_active(&agave_feature_set::increase_tx_account_lock_limit::id())
-    {
-        MAX_TX_ACCOUNT_LOCKS
-    } else {
-        64
-    }
+/// Returns the durable nonce account address if `message` is a valid durable
+/// nonce transaction whose nonce account remains writable after write-lock
+/// demotion, matching Agave's consensus/replay path (`check_transactions_before_execution`
+/// and `validate_transaction_nonce`).
+fn durable_nonce_address(message: &SanitizedMessage) -> Option<&Address> {
+    let nonce_address = SVMStaticMessage::get_durable_nonce(message, false)?;
+    let is_writable = message
+        .account_keys()
+        .iter()
+        .position(|key| key == nonce_address)
+        .is_some_and(|index| message.is_writable(index));
+    is_writable.then_some(nonce_address)
 }
 
 fn check_accounts_rent(

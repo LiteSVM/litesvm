@@ -1,4 +1,5 @@
 mod error;
+mod legacy_features;
 mod types;
 
 pub use error::PersistenceError;
@@ -6,8 +7,8 @@ use {
     litesvm::LiteSVM,
     std::{marker::PhantomData, path::Path},
     types::{
-        AccountEntryWire, ComputeBudgetV2Wire, FeatureSetSnapshot, LiteSvmSnapshot, LiteSvmState,
-        TxResult,
+        AccountEntryWire, ComputeBudgetV2Wire, ComputeBudgetV4Wire, FeatureSetSnapshot,
+        LiteSvmSnapshot, LiteSvmState, TxResult,
     },
     wincode::{Deserialize, Serialize},
 };
@@ -15,7 +16,8 @@ use {
 const V1_STATE_VERSION: u8 = 1;
 const V2_STATE_VERSION: u8 = 2;
 const V3_STATE_VERSION: u8 = 3;
-const STATE_VERSION: u8 = 4;
+const V4_STATE_VERSION: u8 = 4;
+const STATE_VERSION: u8 = 5;
 
 fn extract_state(svm: &LiteSVM) -> LiteSvmState {
     LiteSvmState {
@@ -107,12 +109,17 @@ fn restore_from_snapshot(snapshot: LiteSvmSnapshot) -> Result<LiteSVM, Persisten
 
 fn deserialize_snapshot(version: u8, bytes: &[u8]) -> Result<LiteSvmSnapshot, PersistenceError> {
     match version {
-        V1_STATE_VERSION => Ok(LiteSvmState::deserialize(bytes)?.into()),
+        V1_STATE_VERSION => Ok(LiteSvmState::<ComputeBudgetV4Wire>::deserialize(bytes)?
+            .with_layout()
+            .into()),
         V2_STATE_VERSION => Ok(LiteSvmState::<ComputeBudgetV2Wire>::deserialize(bytes)?
             .with_layout()
             .into()),
         V3_STATE_VERSION => {
             Ok(LiteSvmSnapshot::<ComputeBudgetV2Wire>::deserialize(bytes)?.with_layout())
+        }
+        V4_STATE_VERSION => {
+            Ok(LiteSvmSnapshot::<ComputeBudgetV4Wire>::deserialize(bytes)?.with_layout())
         }
         STATE_VERSION => Ok(LiteSvmSnapshot::deserialize(bytes)?),
         version => Err(PersistenceError::UnsupportedVersion(version)),
@@ -143,7 +150,10 @@ pub fn to_bytes(svm: &LiteSVM) -> Result<Vec<u8>, PersistenceError> {
 /// Deserializes the full LiteSVM state from bytes.
 pub fn from_bytes(bytes: &[u8]) -> Result<LiteSVM, PersistenceError> {
     let (version, rest) = bytes.split_first().ok_or(PersistenceError::EmptyInput)?;
-    let snapshot = deserialize_snapshot(*version, rest)?;
+    let mut snapshot = deserialize_snapshot(*version, rest)?;
+    if *version <= V4_STATE_VERSION {
+        legacy_features::migrate(&mut snapshot.state)?;
+    }
     restore_from_snapshot(snapshot)
 }
 
@@ -161,6 +171,7 @@ mod tests {
         ComputeBudget {
             compute_unit_limit: 123,
             big_modular_exponentiation_base_cost: 7,
+            secp256r1_add_cost: 9,
             ..ComputeBudget::new_with_defaults(false)
         }
     }
@@ -199,16 +210,111 @@ mod tests {
     }
 
     #[test]
-    fn modexp_costs_round_trip() {
+    fn legacy_snapshot_migrates_inactive_feature_ids() {
+        let old =
+            solana_address::Address::from_str_const("EBq48m8irRKuE7ZnMTLvLg2UuGSqhe8s8oMqnmja1fJw");
+        let current = agave_feature_set::enable_big_mod_exp_syscall::ID;
+        let mut state = extract_state(&LiteSVM::new()).with_layout::<ComputeBudgetV2Wire>();
+        state.feature_set.inactive.retain(|id| *id != current);
+        state.feature_set.inactive.push(old);
+        let restored = from_bytes(&serialize(V2_STATE_VERSION, &state)).unwrap();
+        let features = restored.get_feature_set_ref();
+        assert!(features.inactive().contains(&current));
+        assert!(!features.inactive().contains(&old));
+        assert!(!features.is_active(&current));
+    }
+
+    #[test]
+    fn legacy_snapshot_merges_only_matching_activation_slots() {
+        let old =
+            solana_address::Address::from_str_const("EBq48m8irRKuE7ZnMTLvLg2UuGSqhe8s8oMqnmja1fJw");
+        let newer =
+            solana_address::Address::from_str_const("expH2ppKPW2ANEdEmAjfhSEcnBQJfmoX4FjuNpe9ttg");
+        let current = agave_feature_set::enable_big_mod_exp_syscall::ID;
+        let mut state = extract_state(&LiteSVM::default()).with_layout::<ComputeBudgetV4Wire>();
+        state.feature_set.active = vec![(old, 42).into(), (newer, 42).into()];
+        let restored = from_bytes(&serialize(V1_STATE_VERSION, &state)).unwrap();
+        let features = restored.get_feature_set_ref();
+        assert_eq!(features.activated_slot(&current), Some(42));
+        assert!(!features.is_active(&old));
+        assert!(!features.is_active(&newer));
+        assert!(!features.inactive().contains(&current));
+
+        state.feature_set.active[1].slot = 43;
+        assert!(matches!(
+            from_bytes(&serialize(V1_STATE_VERSION, &state)),
+            Err(PersistenceError::FeatureAddressConflict(id)) if id == current
+        ));
+    }
+
+    #[test]
+    fn legacy_snapshot_migrates_feature_membership_and_account_only_before_v5() {
+        let old =
+            solana_address::Address::from_str_const("6TkHkRmP7JZy1fdM6fg5uXn76wChQBWGokHBJzrLB3mj");
+        let current = agave_feature_set::raise_cpi_nesting_limit_to_8::ID;
+        let mut features = LiteSVM::mainnet_feature_set();
+        features.activate(&old, 42);
+        let svm = LiteSVM::new()
+            .with_feature_set(features)
+            .with_feature_accounts();
+        let account = svm.get_account(&old).unwrap();
+        let mut snapshot = extract_snapshot(&svm).with_layout::<ComputeBudgetV4Wire>();
+        snapshot
+            .state
+            .feature_set
+            .inactive
+            .retain(|id| *id != current);
+        let restored = from_bytes(&serialize(V4_STATE_VERSION, &snapshot)).unwrap();
+        let features = restored.get_feature_set_ref();
+        assert_eq!(features.activated_slot(&current), Some(42));
+        assert!(!features.is_active(&old));
+        assert_eq!(restored.get_account(&current), Some(account.clone()));
+        assert!(restored.get_account(&old).is_none());
+
+        snapshot
+            .state
+            .accounts
+            .push(AccountEntryWire::from((current, account.clone().into())));
+        assert!(matches!(
+            from_bytes(&serialize(V4_STATE_VERSION, &snapshot)),
+            Err(PersistenceError::FeatureAddressConflict(id)) if id == current
+        ));
+
+        let unchanged = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
+        assert_eq!(
+            unchanged.get_feature_set_ref().activated_slot(&old),
+            Some(42)
+        );
+        assert_eq!(unchanged.get_account(&old), Some(account));
+        assert!(unchanged.get_account(&current).is_none());
+    }
+
+    #[test]
+    fn version_four_snapshot_is_still_loadable() {
+        let mut svm = LiteSVM::new().with_compute_budget(custom_budget());
+        svm.set_epoch_stake(solana_address::Address::new_unique(), 456)
+            .unwrap();
+
+        let snapshot = extract_snapshot(&svm).with_layout::<ComputeBudgetV4Wire>();
+        let restored = from_bytes(&serialize(V4_STATE_VERSION, &snapshot)).unwrap();
+        assert_eq!(restored.epoch_total_stake(), 456);
+        let budget = restored.get_compute_budget().unwrap();
+        assert_eq!(budget.compute_unit_limit, 123);
+        assert_eq!(budget.big_modular_exponentiation_base_cost, 7);
+        // Version 4 predates the secp256r1 curve-op costs: they come back as defaults.
+        assert_eq!(
+            budget.secp256r1_add_cost,
+            ComputeBudget::new_with_defaults(false).secp256r1_add_cost
+        );
+    }
+
+    #[test]
+    fn modexp_and_secp256r1_costs_round_trip() {
         let svm = LiteSVM::new().with_compute_budget(custom_budget());
         let restored = from_bytes(&to_bytes(&svm).unwrap()).unwrap();
-        assert_eq!(
-            restored
-                .get_compute_budget()
-                .unwrap()
-                .big_modular_exponentiation_base_cost,
-            7
-        );
+        let budget = restored.get_compute_budget().unwrap();
+        assert_eq!(budget.big_modular_exponentiation_base_cost, 7);
+        assert_eq!(budget.secp256r1_add_cost, 9);
     }
 
     #[test]

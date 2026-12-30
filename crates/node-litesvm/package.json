@@ -1,6 +1,6 @@
 {
 	"name": "litesvm",
-	"version": "1.6.5",
+	"version": "1.6.6",
 	"main": "dist/index.js",
 	"types": "dist/index.d.ts",
 	"files": [
@@ -8,6 +8,7 @@
 	],
 	"napi": {
 		"binaryName": "litesvm",
+		"constEnum": false,
 		"targets": [
 			"x86_64-apple-darwin",
 			"x86_64-unknown-linux-gnu",
