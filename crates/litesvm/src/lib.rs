@@ -282,6 +282,7 @@ Other things you can do with `litesvm` include:
 
 * Changing the max compute units and other compute budget behaviour using [`.with_compute_budget`](LiteSVM::with_compute_budget).
 * Disable transaction signature checking using [`.with_sigverify(false)`](LiteSVM::with_sigverify).
+* Allow transactions that are too large for a cluster using [`.with_transaction_size_check(false)`](LiteSVM::with_transaction_size_check).
 * Find previous transactions using [`.get_transaction`](`LiteSVM::get_transaction`).
 
 ## Feature Flags
@@ -455,6 +456,9 @@ const PROGRAM_OWNERS: [Address; 4] = [
     loader_v4::id(),
 ];
 
+/// Maximum serialized size of a legacy or v0 transaction, in bytes.
+const MAX_LEGACY_AND_V0_TRANSACTION_SIZE: usize = 1232;
+
 #[derive(Clone)]
 pub struct LiteSVM {
     accounts: AccountsDb,
@@ -467,6 +471,7 @@ pub struct LiteSVM {
     compute_budget: Option<ComputeBudget>,
     sigverify: bool,
     blockhash_check: bool,
+    transaction_size_check: bool,
     fee_structure: FeeStructure,
     log_bytes_limit: Option<usize>,
     custom_syscalls: Vec<(String, BuiltinFunctionRegisterer)>,
@@ -510,6 +515,7 @@ impl LiteSVM {
             compute_budget: None,
             sigverify: false,
             blockhash_check: false,
+            transaction_size_check: false,
             fee_structure: FeeStructure::default(),
             log_bytes_limit: Some(10_000),
             custom_syscalls: Vec::new(),
@@ -538,7 +544,8 @@ impl LiteSVM {
             .with_feature_accounts()
             .with_default_programs()
             .with_sigverify(true)
-            .with_blockhash_check(true);
+            .with_blockhash_check(true)
+            .with_transaction_size_check(true);
 
         #[cfg(feature = "precompiles")]
         let svm = svm.with_precompiles();
@@ -599,6 +606,23 @@ impl LiteSVM {
     /// Enables or disables the blockhash check.
     pub fn with_blockhash_check(mut self, check: bool) -> Self {
         self.set_blockhash_check(check);
+        self
+    }
+
+    #[cfg_attr(feature = "nodejs-internal", qualifiers(pub))]
+    fn set_transaction_size_check(&mut self, check: bool) {
+        self.transaction_size_check = check;
+    }
+
+    /// Enables or disables the transaction size check.
+    ///
+    /// When enabled, sending or simulating a transaction whose serialized size
+    /// exceeds Agave's limit (1232 bytes for legacy and v0, 4096 bytes for v1)
+    /// fails with [`TransactionError::SanitizeFailure`]. Enabled by
+    /// [`LiteSVM::new`]; disable it to run transactions that are too large for a
+    /// cluster.
+    pub fn with_transaction_size_check(mut self, check: bool) -> Self {
+        self.set_transaction_size_check(check);
         self
     }
 
@@ -1307,6 +1331,22 @@ impl LiteSVM {
         tx: VersionedTransaction,
         verify: bool,
     ) -> Result<SanitizedTransaction, TransactionError> {
+        if self.transaction_size_check {
+            // Match Agave's serialized size limits for each wire format.
+            let max_size = match &tx.message {
+                VersionedMessage::Legacy(_) | VersionedMessage::V0(_) => {
+                    MAX_LEGACY_AND_V0_TRANSACTION_SIZE
+                }
+                VersionedMessage::V1(_) => solana_message::v1::MAX_TRANSACTION_SIZE,
+            };
+            let size =
+                wincode::serialized_size(&tx).map_err(|_| TransactionError::SanitizeFailure)?;
+            if size > max_size as u64 {
+                log::error!("Transaction too large: {size} bytes (max: {max_size} bytes)");
+                return Err(TransactionError::SanitizeFailure);
+            }
+        }
+
         let tx = SanitizedTransaction::try_create(
             tx,
             MessageHash::Compute,
@@ -2051,6 +2091,11 @@ impl LiteSVM {
     #[cfg(feature = "persistence-internal")]
     pub fn get_blockhash_check(&self) -> bool {
         self.blockhash_check
+    }
+
+    #[cfg(feature = "persistence-internal")]
+    pub fn get_transaction_size_check(&self) -> bool {
+        self.transaction_size_check
     }
 
     #[cfg(feature = "persistence-internal")]

@@ -29,8 +29,8 @@ pub fn create_blockhash(bytes: &[u8]) -> Hash {
 pub fn construct_instructions_account(
     message: &SanitizedMessage,
 ) -> Result<AccountSharedData, TransactionError> {
-    // Fails when serialized instruction offsets exceed u16::MAX; LiteSVM does
-    // not enforce the packet size limit, so oversized transactions can get here.
+    // Fails when serialized instruction offsets exceed u16::MAX; the transaction
+    // size check can be disabled, so oversized transactions can get here.
     let data = construct_instructions_data(&message.decompile_instructions())
         .map_err(|_| TransactionError::SanitizeFailure)?;
     Ok(AccountSharedData::from(Account {

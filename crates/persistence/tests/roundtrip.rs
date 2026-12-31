@@ -106,14 +106,24 @@ fn config_round_trip() {
     let svm = LiteSVM::new()
         .with_sigverify(true)
         .with_blockhash_check(true)
+        .with_transaction_size_check(true)
         .with_log_bytes_limit(Some(5000));
 
     let bytes = to_bytes(&svm).unwrap();
+    assert_eq!(bytes[0], 6, "snapshot version");
     let restored = from_bytes(&bytes).unwrap();
 
     assert!(restored.get_sigverify());
     assert!(restored.get_blockhash_check());
+    assert!(restored.get_transaction_size_check());
     assert_eq!(restored.get_log_bytes_limit(), Some(5000));
+}
+
+#[test]
+fn disabled_transaction_size_check_round_trip() {
+    // LiteSVM::default() leaves the check off, unlike LiteSVM::new().
+    let restored = from_bytes(&to_bytes(&LiteSVM::default()).unwrap()).unwrap();
+    assert!(!restored.get_transaction_size_check());
 }
 
 #[test]
@@ -302,6 +312,21 @@ fn v1_snapshot_from_v0_15_2_is_loadable() {
         assert!(!features.inactive().contains(&Address::from_str_const(old)));
         assert!(!features.is_active(&current));
     }
+}
+
+#[test]
+fn v5_snapshot_from_0aea58d_is_loadable() {
+    // Generated at commit 0aea58d, before the transaction size check, from
+    // LiteSVM::default() with compute-unit limit 123456, secp256r1 add cost 789,
+    // sigverify enabled, log limit 4242, and epoch stake 456.
+    let restored = from_bytes(include_bytes!("fixtures/v5_snapshot_0aea58d.bin")).unwrap();
+    let compute_budget = restored.get_compute_budget().unwrap();
+    assert_eq!(compute_budget.compute_unit_limit, 123_456);
+    assert_eq!(compute_budget.secp256r1_add_cost, 789);
+    assert!(restored.get_sigverify());
+    assert_eq!(restored.get_log_bytes_limit(), Some(4_242));
+    assert_eq!(restored.epoch_total_stake(), 456);
+    assert!(!restored.get_transaction_size_check());
 }
 
 #[test]
