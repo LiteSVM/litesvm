@@ -22,10 +22,10 @@
 From your Rust project, choose one of the following setups. The example imports
 Solana crates directly, so their major versions must match your LiteSVM build.
 
-**Published release (crates.io)** — LiteSVM 0.18.6 requires Rust 1.97.1 or later.
+**Published release (crates.io)** — LiteSVM 0.19.0 requires Rust 1.99.1 or later.
 
 ```sh
-cargo add --dev litesvm@0.18 solana-address@2.7 solana-keypair@3 solana-message@4 solana-signer@3 solana-system-interface@3 solana-transaction@4
+cargo add --dev litesvm@0.19 'solana-address@>=2.9, <2.11' solana-keypair@4 solana-message@6 solana-signer@4 solana-system-interface@3.3 solana-transaction@6
 ```
 
 **Local checkout (Agave 4.5.2)** — This branch requires Rust 1.99.1 or later.
