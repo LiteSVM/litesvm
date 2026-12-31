@@ -307,3 +307,180 @@ fn close_upgradeable_program_keeps_vm_usable() {
         );
     }
 }
+
+#[test_log::test]
+fn upgraded_program_reloads_and_runs_new_code() {
+    let mut svm = LiteSVM::new();
+    let payer = Keypair::new();
+    let authority = payer.pubkey();
+    svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
+    let program = Address::new_unique();
+    svm.add_program_from_file(
+        program,
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test_programs/target/deploy/failure.so"),
+    )
+    .unwrap();
+    set_program_upgrade_authority(&mut svm, program, authority);
+
+    let counter_address = Address::new_unique();
+    svm.set_account(
+        counter_address,
+        Account {
+            lamports: 5,
+            data: vec![0_u8; std::mem::size_of::<u32>()],
+            owner: program,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let counter_ix = Instruction {
+        program_id: program,
+        accounts: vec![AccountMeta::new(counter_address, false)],
+        data: vec![0, 0],
+    };
+    assert!(send(&mut svm, &payer, &[counter_ix]).is_err());
+
+    svm.warp_to_slot(svm.get_sysvar::<Clock>().slot + 1);
+    let elf = read_counter_program();
+    let buffer = Address::new_unique();
+    let mut data = UpgradeableLoaderState::serialize(&UpgradeableLoaderState::Buffer {
+        authority_address: Some(authority),
+    })
+    .unwrap();
+    data.extend_from_slice(&elf);
+    svm.set_account(
+        buffer,
+        Account {
+            lamports: svm.minimum_balance_for_rent_exemption(data.len()),
+            data,
+            owner: bpf_loader_upgradeable::id(),
+            ..Account::default()
+        },
+    )
+    .unwrap();
+    send(
+        &mut svm,
+        &payer,
+        &[upgrade(&program, &buffer, &authority, &authority)],
+    )
+    .unwrap();
+
+    invoke_counter(&mut svm, program, counter_address, &payer, 1);
+    assert_eq!(
+        svm.get_account(&counter_address).unwrap().data,
+        1u32.to_le_bytes().to_vec()
+    );
+}
+
+#[test_log::test]
+fn identical_elf_upgrade_reloads_program() {
+    let mut svm = LiteSVM::new();
+    let payer = Keypair::new();
+    let authority = payer.pubkey();
+    svm.airdrop(&authority, LAMPORTS_PER_SOL).unwrap();
+    let program = Address::new_unique();
+    let elf = read_counter_program();
+    svm.add_program(program, &elf).unwrap();
+    set_program_upgrade_authority(&mut svm, program, authority);
+
+    let counter_address = Address::new_unique();
+    svm.set_account(
+        counter_address,
+        Account {
+            lamports: 5,
+            data: vec![0_u8; std::mem::size_of::<u32>()],
+            owner: program,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    svm.warp_to_slot(5);
+    let buffer = Address::new_unique();
+    let mut data = UpgradeableLoaderState::serialize(&UpgradeableLoaderState::Buffer {
+        authority_address: Some(authority),
+    })
+    .unwrap();
+    data.extend_from_slice(&elf);
+    svm.set_account(
+        buffer,
+        Account {
+            lamports: svm.minimum_balance_for_rent_exemption(data.len()),
+            data,
+            owner: bpf_loader_upgradeable::id(),
+            ..Account::default()
+        },
+    )
+    .unwrap();
+    send(
+        &mut svm,
+        &payer,
+        &[upgrade(&program, &buffer, &authority, &authority)],
+    )
+    .unwrap();
+
+    invoke_counter(&mut svm, program, counter_address, &payer, 0);
+    assert_eq!(
+        svm.get_account(&counter_address).unwrap().data,
+        1u32.to_le_bytes().to_vec()
+    );
+
+    // Reloading at slot 5 sets deployment_slot to 4, hiding the program at slot 4.
+    svm.warp_to_slot(4);
+    let invoke = Instruction {
+        program_id: program,
+        accounts: vec![AccountMeta::new(counter_address, false)],
+        data: vec![0, 1],
+    };
+    assert_eq!(
+        send(&mut svm, &payer, &[invoke]),
+        Err(TransactionError::InstructionError(
+            0,
+            InstructionError::UnsupportedProgramId
+        ))
+    );
+}
+
+#[test_log::test]
+fn transaction_reloads_program_whose_programdata_was_set_after_it() {
+    let program_id = Address::new_unique();
+    let mut donor = LiteSVM::new();
+    donor
+        .add_program(program_id, &read_counter_program())
+        .unwrap();
+    let programdata_address = get_program_data_address(&program_id);
+    let program_account = donor.get_account(&program_id).unwrap();
+    let programdata_account = donor.get_account(&programdata_address).unwrap();
+
+    let mut svm = LiteSVM::new();
+    let payer = Keypair::new();
+    svm.airdrop(&payer.pubkey(), LAMPORTS_PER_SOL).unwrap();
+    // Setting program before programdata caches a closed tombstone.
+    svm.set_account(program_id, program_account).unwrap();
+    svm.set_account(programdata_address, programdata_account)
+        .unwrap();
+
+    send(
+        &mut svm,
+        &payer,
+        &[transfer(&payer.pubkey(), &program_id, 1)],
+    )
+    .unwrap();
+
+    let counter_address = Address::new_unique();
+    svm.set_account(
+        counter_address,
+        Account {
+            lamports: 5,
+            data: vec![0_u8; std::mem::size_of::<u32>()],
+            owner: program_id,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    invoke_counter(&mut svm, program_id, counter_address, &payer, 0);
+    assert_eq!(
+        svm.get_account(&counter_address).unwrap().data,
+        1u32.to_le_bytes().to_vec()
+    );
+}
