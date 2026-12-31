@@ -1834,13 +1834,13 @@ impl LiteSVM {
             }
             err
         } else {
+            self.accounts
+                .sync_accounts(post_accounts)
+                .expect("It shouldn't be possible to write invalid sysvars in send_transaction.");
             if self.history.is_enabled() {
                 self.history
                     .add_new_transaction(signature, Ok(meta.clone()));
             }
-            self.accounts
-                .sync_accounts(post_accounts)
-                .expect("It shouldn't be possible to write invalid sysvars in send_transaction.");
 
             TransactionResult::Ok(meta)
         }

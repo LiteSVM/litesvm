@@ -291,10 +291,54 @@ impl AccountsDb {
     ) -> Result<(), LiteSVMError> {
         // Write programs last, so they load from the post-transaction programdata.
         itertools::partition(&mut accounts, |x| !x.1.executable());
+        // Compare with the stored accounts before writing any of them.
+        let unchanged_programs: Vec<Address> = accounts
+            .iter()
+            .filter(|(address, acc)| self.is_unchanged_program(address, acc, &accounts))
+            .map(|(address, _)| *address)
+            .collect();
         for (address, acc) in accounts {
-            self.add_account(address, acc)?;
+            if unchanged_programs.contains(&address) {
+                self.add_account_no_checks(address, acc);
+            } else {
+                self.add_account(address, acc)?;
+            }
         }
         Ok(())
+    }
+
+    /// Whether `account` is a loaded program whose code the transaction did not change.
+    /// Such a program keeps its cached entry, because the current environment may reject
+    /// code that was loaded under an earlier one.
+    fn is_unchanged_program(
+        &self,
+        address: &Address,
+        account: &AccountSharedData,
+        post_accounts: &[(Address, AccountSharedData)],
+    ) -> bool {
+        let is_unchanged = |address: &Address, account: &AccountSharedData| {
+            self.get_account_ref(address).is_some_and(|previous| {
+                account.lamports() != 0
+                    && previous.executable() == account.executable()
+                    && previous.owner() == account.owner()
+                    && previous.data() == account.data()
+            })
+        };
+        account.executable()
+            // A tombstone may be loadable now that its programdata is set.
+            && self
+                .programs_cache
+                .find(address)
+                .is_some_and(|entry| !entry.is_tombstone())
+            && is_unchanged(address, account)
+            // The programdata header holds the deployment slot, so this also catches an
+            // upgrade to the same code.
+            && crate::programdata_address(account).is_none_or(|programdata_address| {
+                post_accounts
+                    .iter()
+                    .find(|(address, _)| *address == programdata_address)
+                    .is_none_or(|(address, programdata)| is_unchanged(address, programdata))
+            })
     }
 
     pub(crate) fn load_program(
