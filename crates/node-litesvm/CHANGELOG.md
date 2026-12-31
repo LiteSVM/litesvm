@@ -1,5 +1,13 @@
 # LiteSVM (NodeJS) Changelog
 
+## [1.7.0](https://github.com/LiteSVM/litesvm/compare/node-v1.6.6...node-v1.7.0) (2026-12-31)
+
+
+### Features
+
+* reject oversized transactions by default in Rust LiteSVM::new() ([#491](https://github.com/LiteSVM/litesvm/issues/491)) ([d50aa58](https://github.com/LiteSVM/litesvm/commit/d50aa5895dd1daa5f4b935221cf8b6c381f3ba2a))
+* update to Agave 4.5.2 ([#486](https://github.com/LiteSVM/litesvm/issues/486)) ([0aea58d](https://github.com/LiteSVM/litesvm/commit/0aea58d7fc714d051f131ea20ebef63783a7a107))
+
 ## [1.6.6](https://github.com/LiteSVM/litesvm/compare/node-v1.6.5...node-v1.6.6) (2026-12-28)
 
 
