@@ -203,6 +203,11 @@ export class LiteSVM {
 
 	/**
 	 * Set the FeatureSet used by the VM instance.
+	 *
+	 * Only programs loaded afterwards get its syscalls and SBPF versions; programs
+	 * already loaded keep those they were loaded with. `new LiteSVM()` already
+	 * loads the default SPL programs with the mainnet features. To load them with
+	 * another feature set, start from `LiteSVM.default()` and build up manually.
 	 * @param featureSet The FeatureSet to use.
 	 * @returns The modified LiteSVM instance
 	 */

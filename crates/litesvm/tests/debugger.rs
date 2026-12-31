@@ -43,6 +43,8 @@ pub fn test_cpi_with_debugger() {
         &agave_feature_set::provide_instruction_data_offset_in_vm_r2::id(),
         0,
     );
+    // The clock example reads the clock with `sol_get_sysvar`.
+    feature_set.activate(&agave_feature_set::get_sysvar_syscall_enabled::id(), 0);
     let mut svm = LiteSVM::new_debuggable(enable_register_tracing).with_feature_set(feature_set);
 
     let payer_kp = Keypair::new();

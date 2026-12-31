@@ -725,6 +725,14 @@ impl LiteSVM {
     }
 
     /// Set the FeatureSet used by the VM instance.
+    ///
+    /// Only programs loaded afterwards get its syscalls and SBPF versions; programs
+    /// already loaded keep those they were loaded with. `LiteSVM::new()` already
+    /// loads the default SPL programs with the mainnet features. To load them with
+    /// another feature set, start from `LiteSVM::default()` and build up manually.
+    ///
+    /// Panics if a custom syscall registered earlier shares a name with a syscall
+    /// enabled by the new feature set, unless it registers the same function.
     pub fn with_feature_set(mut self, feature_set: FeatureSet) -> Self {
         self.set_feature_set(feature_set);
         self
@@ -753,6 +761,11 @@ impl LiteSVM {
     fn set_feature_set(&mut self, feature_set: FeatureSet) {
         self.feature_set = feature_set;
         self.reserved_account_keys = Self::reserved_account_keys_for_feature_set(&self.feature_set);
+        // Rebuild without a custom compute budget: in debug builds, a stack size
+        // other than the default hits a debug assert in the VM's stack pool.
+        let compute_budget = self.compute_budget.take();
+        self.accounts.environments = self.create_program_runtime_environments();
+        self.compute_budget = compute_budget;
     }
 
     #[cfg_attr(feature = "nodejs-internal", qualifiers(pub))]
@@ -2448,5 +2461,23 @@ mod tests {
         assert!(cache.get_slot_hashes().is_ok());
         assert!(cache.get_stake_history().is_ok());
         assert!(cache.get_last_restart_slot().is_ok());
+    }
+
+    #[test]
+    fn with_feature_set_updates_the_syscalls() {
+        fn has_syscall(svm: &LiteSVM, name: &str) -> bool {
+            svm.accounts
+                .environments
+                .get_env_for_execution()
+                .get_function_registry()
+                .iter()
+                .any(|(_, (syscall, _))| syscall == name.as_bytes())
+        }
+
+        let svm = LiteSVM::new().with_feature_set(FeatureSet::all_enabled());
+        assert!(has_syscall(&svm, "sol_blake3"));
+
+        let svm = svm.with_feature_set(FeatureSet::default());
+        assert!(!has_syscall(&svm, "sol_blake3"));
     }
 }
