@@ -57,7 +57,7 @@ fn ed25519_precompile_err() {
         &signature.to_bytes(),
         kp.pubkey().as_array(),
     );
-    ix.data[ed25519_instruction::DATA_START + 32] = 0;
+    ix.data[ed25519_instruction::DATA_START + 32] ^= 1;
     let tx = Transaction::new(
         &[&kp],
         Message::new(&[ix], Some(&kp.pubkey())),
