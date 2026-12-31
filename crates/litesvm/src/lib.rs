@@ -702,8 +702,13 @@ impl LiteSVM {
 
     /// Set the FeatureSet used by the VM instance.
     ///
-    /// Programs that are already loaded keep the syscalls and SBPF versions of the
-    /// feature set they were loaded with, so call this before adding programs.
+    /// Only programs loaded afterwards get its syscalls and SBPF versions; programs
+    /// already loaded keep those they were loaded with. `LiteSVM::new()` already
+    /// loads the default SPL programs with the mainnet features. To load them with
+    /// another feature set, start from `LiteSVM::default()` and build up manually.
+    ///
+    /// Panics if a custom syscall registered earlier shares a name with a syscall
+    /// enabled by the new feature set, unless it registers the same function.
     pub fn with_feature_set(mut self, feature_set: FeatureSet) -> Self {
         self.set_feature_set(feature_set);
         self
@@ -732,8 +737,8 @@ impl LiteSVM {
     fn set_feature_set(&mut self, feature_set: FeatureSet) {
         self.feature_set = feature_set;
         self.reserved_account_keys = Self::reserved_account_keys_for_feature_set(&self.feature_set);
-        // Leave a custom compute budget out, as before this call rebuilt anything: another
-        // call depth hits a debug assert in the VM's stack pool.
+        // Rebuild without a custom compute budget: in debug builds, a stack size
+        // other than the default hits a debug assert in the VM's stack pool.
         let compute_budget = self.compute_budget.take();
         self.accounts.environments = self.create_program_runtime_environments();
         self.compute_budget = compute_budget;
